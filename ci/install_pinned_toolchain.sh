@@ -1,59 +1,61 @@
 #!/bin/sh
 set -eu
 
-# The immutable bootstrap image supplies the initial compiler and signed APT keys.
-# Every added package is locked by version and checked before installation.
+# Use only the signed Noble archive from the last successful weekly build.
+# Keep the same snapshot for index resolution, downloads and installation.
+snapshot=20261130T030000Z
+sources=/toolchain/ubuntu.list
 lock_path=/toolchain/toolchain_packages.lock
-apt-get update -qq
-list_of_pins=$(awk '{print $1 "=" $2}' "$lock_path")
-apt-get install --download-only --no-install-recommends --yes $list_of_pins
+test "$(dpkg --print-architecture)" = amd64
+for suite in noble noble-updates noble-security; do
+  printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/%s/ %s main universe\n' "$snapshot" "$suite"
+done > "$sources"
+
+snapshot_apt() {
+  apt-get -o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- \
+    -o Acquire::Retries=3 -o APT::Update::Error-Mode=any "$@"
+}
+
+snapshot_apt update -qq
+set --
+while read -r package version digest; do
+  test -n "$digest"
+  set -- "$@" "$package=$version"
+done < "$lock_path"
+test "$#" -gt 0
+snapshot_apt install --download-only --no-install-recommends --yes "$@"
+# Check every archive, including any extra dependency APT resolved.
 for archive in /var/cache/apt/archives/*.deb; do
   package=$(dpkg-deb -f "$archive" Package)
   version=$(dpkg-deb -f "$archive" Version)
-  expected=$(awk -v package="$package" -v version="$version" '$1==package && $2==version {print $3}' "$lock_path")
+  expected=$(awk -v pkg="$package" -v ver="$version" '$1 == pkg && $2 == ver {print $3}' "$lock_path")
   test -n "$expected"
   printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
 done
-apt-get install --no-download --no-install-recommends --yes $list_of_pins
+snapshot_apt install --no-download --no-install-recommends --yes "$@"
 
-compiler_url=https://github.com/crimson-knight/crystal/releases/download/v1.21.0-incremental-1/crystal-alpha-1.21.0-incremental.tar.gz
-compiler_sha256=24267ea035cecc25828d7255275a89656f8cd977cd5e311a6f17a8449d830661
-curl --fail --location --retry 3 "$compiler_url" --output /tmp/crystal-alpha.tar.gz
-printf '%s  %s\n' "$compiler_sha256" /tmp/crystal-alpha.tar.gz | sha256sum -c -
-mkdir -p /opt/crystal-alpha
-tar -xzf /tmp/crystal-alpha.tar.gz -C /opt/crystal-alpha --strip-components=1
-cd /opt/crystal-alpha
-LLVM_CONFIG=/usr/bin/llvm-config-18 CRYSTAL_CONFIG_BUILD_COMMIT=9c1e8ec64f6be6343e90d3979bc9536c4b050292 make crystal FLAGS="--mcpu generic"
-test -x .build/crystal
-cat > /usr/local/bin/crystal-alpha <<'WRAPPER'
-#!/bin/sh
-export CRYSTAL_PATH="lib:/opt/crystal-alpha/src"
-# Hosted VMs can mask AVX-512; the released fork infers a CPU without its mask.
-case "${1:-}" in
-  build|run|spec)
-    compiler_command=$1
-    shift
-    exec /opt/crystal-alpha/.build/crystal "$compiler_command" --mcpu generic "$@"
-    ;;
-  *) exec /opt/crystal-alpha/.build/crystal "$@" ;;
-esac
-WRAPPER
-chmod +x /usr/local/bin/crystal-alpha
-crystal-alpha --version
+# The Dockerfile downloaded both release archives and checked their SHA-256.
+prefix=/opt/crystal-alpha
+mkdir -p "$prefix"
+tar -xzf /toolchain/crystal-alpha.tar.gz -C "$prefix"
+test "$(cat "$prefix/SOURCE_COMMIT.txt")" = add764b787a6a1af0f31003e0e1c1cf263382b0e
+tar -xzf /toolchain/minecart.tar.gz -C "$prefix/bin"
+rm /toolchain/crystal-alpha.tar.gz /toolchain/minecart.tar.gz
+ln -s crystal-alpha "$prefix/bin/crystal"
+ln -s shards-alpha "$prefix/bin/shards"
 
-minecart_url=https://github.com/crimson-knight/shards/releases/download/v2025.11.25.8/minecart-linux-x86_64.tar.gz
-minecart_sha256=60e01c2c0839b158eab3450a7c952cf66658c0dff97e30df63ae1f3bad12882d
-curl --fail --location --retry 3 "$minecart_url" --output /tmp/minecart.tar.gz
-printf '%s  %s\n' "$minecart_sha256" /tmp/minecart.tar.gz | sha256sum -c -
-mkdir -p /opt/minecart
-tar -xzf /tmp/minecart.tar.gz -C /opt/minecart
-binary=$(find /opt/minecart -type f -name minecart | head -1)
-test -n "$binary"
-install -m 755 "$binary" /usr/local/bin/minecart
-ln -s /usr/local/bin/minecart /usr/local/bin/shards-alpha
-minecart --version
 mkdir -p /toolchain/receipts
-crystal-alpha --version > /toolchain/receipts/compiler.txt
-printf "generic\n" > /toolchain/receipts/cpu-target.txt
-sha256sum /opt/crystal-alpha/.build/crystal /usr/bin/crystal /usr/local/bin/minecart > /toolchain/receipts/binaries.sha256
+check_version() {
+  output=$("$1" --version)
+  printf '%s\n' "$output" > "/toolchain/receipts/$1.txt"
+  printf '%s\n' "$output"
+  case "$output" in
+    "$2 "*) ;;
+    *) echo "$1: version mismatch" >&2; exit 1 ;;
+  esac
+}
+check_version crystal-alpha 'Crystal 1.22.3'
+check_version minecart 'Minecart 2025.11.25.14'
+check_version shards-alpha 'Minecart 2025.11.25.14'
+sha256sum "$prefix/libexec/agent-crystal-bin" "$prefix/bin/minecart" > /toolchain/receipts/binaries.sha256
 dpkg-query -W > /toolchain/receipts/system-packages.txt
