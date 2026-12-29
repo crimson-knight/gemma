@@ -19,8 +19,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Build the pinned toolchain image
-        run: docker build --file ci/Dockerfile --tag gemma-ci .
+      - name: Pull the pinned toolchain image
+        run: ruby scripts/toolchain_image.rb use
 
       - name: Install dependencies from the committed lock
         # `src/gemma/grant.cr` requires Grant, a development dependency, so

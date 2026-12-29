@@ -16,14 +16,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Build the pinned toolchain image
-        run: docker build --file ci/Dockerfile --tag gemma-ci .
+      - name: Pull the pinned toolchain image
+        run: ruby scripts/toolchain_image.rb use
 
       - name: Install dependencies from the committed lock
         run: docker run --rm -v "$PWD":/app gemma-ci minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
 
-      - name: Run specs
-        run: docker run --rm -v "$PWD":/app gemma-ci crystal-alpha spec
+      - name: Run specs in random order
+        run: docker run --rm -v "$PWD":/app gemma-ci crystal-alpha spec --order random
+
+      - name: Run Grant examples
+        run: |
+          docker run --rm -v "$PWD":/app gemma-ci crystal-alpha run examples/grant_usage.cr
+          docker run --rm -v "$PWD":/app gemma-ci crystal-alpha run examples/grant_with_validations.cr
 
       - name: Start MinIO
         # Pinned by digest: MinIO RELEASE.2026-10-23T20-06-51Z (Chainguard build).
@@ -32,7 +37,7 @@ jobs:
             -e MINIO_ROOT_USER=gemma-spec -e MINIO_ROOT_PASSWORD=gemma-spec-secret \
             cgr.dev/chainguard/minio@sha256:73297936408b731668ca0e835ac9add1a35cb6026a125c2f0cd476d9ef48222c \
             server /data
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             curl -sf http://localhost:9000/minio/health/live && exit 0
             sleep 1
           done
