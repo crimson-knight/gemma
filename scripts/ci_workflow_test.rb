@@ -42,6 +42,7 @@ class CiWorkflowTest < Minitest::Test
     assert_equal %w[commit library version], events.dig("workflow_dispatch", "inputs").keys.sort
     assert_equal ["library-release"], events.dig("repository_dispatch", "types")
     assert_equal "macos-15", JOBS["mac"]["runs-on"]
+    assert_equal ["mac"], JOBS.select { |_, job| job["steps"].to_s.include?("~imagemagick") }.keys
     floor = YAML.safe_load(File.read("shard.yml")).fetch("crystal").split.fetch(1).delete_suffix(",")
     assert_match(/\Acrystallang\/crystal:#{Regexp.escape(floor)}@sha256:\h{64}\z/, JOBS["floor"]["steps"].last.dig("env", "FLOOR"))
     assert_includes JOBS["floor"]["steps"].last.fetch("run"), 'CRYSTAL_WORKERS=1 crystal build --threads 1 "$source"'

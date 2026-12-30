@@ -246,7 +246,8 @@ jobs:
       - *checkout
       - run: ruby scripts/install_mac_toolchain.rb
       - run: minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
-      - run: crystal-alpha spec --order random --error-on-warnings
+      # GitHub's Mac has no ImageMagick. The Linux specs run its examples.
+      - run: crystal-alpha spec --order random --error-on-warnings --tag '~imagemagick'
       - run: crystal-alpha run examples/grant_usage.cr --error-on-warnings
       - run: crystal-alpha run examples/grant_with_validations.cr --error-on-warnings
 

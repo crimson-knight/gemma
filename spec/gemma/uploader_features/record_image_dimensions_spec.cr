@@ -49,7 +49,7 @@ describe Gemma::UploaderFeatures::RecordImageDimensions do
   end
 
   context "with the identify analyzer" do
-    it "extracts image dimensions" do
+    it "extracts image dimensions", tags: "imagemagick" do
       UploaderWithIdentify.read_dimensions_in_pixels_of(image).should eq({300, 300})
       UploaderWithIdentify.read_dimensions_in_pixels_of(fixture("progressive.jpg")).should eq({40, 30})
     end
@@ -60,7 +60,7 @@ describe Gemma::UploaderFeatures::RecordImageDimensions do
       end
     end
 
-    it "stores an upload's dimensions" do
+    it "stores an upload's dimensions", tags: "imagemagick" do
       UploaderWithIdentify.upload_to_storage_named("permanent", fixture("lossy.webp")).dimensions_in_pixels.should eq({40, 30})
     end
   end

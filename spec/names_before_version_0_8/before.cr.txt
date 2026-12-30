@@ -412,7 +412,10 @@ raise "array_of_x clear" unless packet.array_of_x.empty?
 
 image = File.read("spec/support/300x300.png").to_slice
 analyzer = Gemma::UploaderFeatures::RecordImageDimensions::ReadImageDimensionsWithIdentifyCommand.new(image)
-raise "identify dimensions" unless analyzer.dimensions == {300_u32, 300_u32} # => perform
+# A Mac may lack ImageMagick. Linux always runs this call.
+if {{ !flag?(:darwin) }} || Process.find_executable("identify")
+  raise "identify dimensions" unless analyzer.dimensions == {300_u32, 300_u32} # => perform
+end
 
 # With named arguments Crystal also matches the overload that takes two
 # positional arguments. Give the other two definitions distinct names here
