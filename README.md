@@ -20,7 +20,10 @@ This is a fork from [JetRockets](https://github.com/jetrockets/shrine.cr)
 
 2. Run `minecart install`, review and commit `shard.lock`, then use
    `minecart install --frozen` in CI. Gemma has zero runtime dependencies.
-   The test suite uses Crystal Alpha 1.22.3.
+
+This release requires Crystal 1.22.3 or later in the 1.x series
+(`>= 1.22.3, < 2.0.0`). Earlier releases accepted Crystal 1.21.0 and later
+(`>= 1.21.0, < 2.0.0`). The test suite uses Crystal Alpha 1.22.3.
 
 ## Usage
 

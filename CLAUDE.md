@@ -34,21 +34,21 @@ Gemma is a Crystal file attachment toolkit inspired by Ruby's Shrine gem. It pro
 
 ## Build and Test Commands
 
-Use Crystal Alpha 1.22.3-incremental-12 and Minecart 2025.11.25.14.
+Use Crystal Alpha 1.22.3-incremental-12, Minecart 2025.11.25.15 and amber-lsp from Amber CLI 2.0.33.
 The suite uses Crystal's standard spec framework. Run from the checkout root.
 
 ```sh
 minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
 crystal-alpha spec
 crystal-alpha spec --order random
-crystal-alpha tool format --check src spec
-sh scripts/lint.sh
+crystal-alpha tool format --check src spec examples
+amber-lsp check --since origin/master --root "$PWD"
 crystal-alpha docs
 ```
 
-To repeat a shuffled run, pass the printed seed to `--order`. The lint script
-builds the locked Ameba with the compiler's struct representation of source
-locations. Use `bin/ameba` on individual files after that build.
+The default-order suite is available locally with `crystal-alpha spec`.
+To repeat a shuffled run, pass the printed seed to `--order`. Fetch the base
+branch before linting. Substitute its commit for `origin/master` when needed.
 
 ## Key Implementation Details
 
@@ -186,9 +186,12 @@ Similar pattern, adapt to Lucky's parameter handling.
 
 ## CI/CD Considerations
 
-- CI runs the regular and shuffled suites on Crystal Alpha 1.22.3.
-- Guardian.yml configured for continuous testing
-- Ameba linting should pass (except known exclusions in .ameba.yml)
+- Each pull request runs the suite once in shuffled order, then runs
+  `examples/grant_usage.cr` and `examples/grant_with_validations.cr`.
+  A separate run exercises `spec/gemma/storage/s3_minio_spec.cr` against MinIO.
+- The lint job checks formatting and runs `amber-lsp check` against the pull
+  request base or the previous push tip. Blocking findings fail the job.
+- `guardian.yml` runs the corresponding specs when source or spec files change.
 
 ## Useful Chroma Memory Lookups
 
@@ -205,7 +208,7 @@ The Grant integration documentation has been stored in Chroma memory. To retriev
 2. Create feature branch
 3. Write tests for new features
 4. Ensure all tests pass
-5. Run Ameba linter
+5. Run the amber-lsp command above
 6. Submit pull request
 
 ## Support and Resources

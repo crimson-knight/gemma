@@ -15,6 +15,7 @@ class ToolchainImageTest < Minitest::Test
     write "ci/Dockerfile", "FROM base\n"
     write "ci/packages.lock", "file 1\n"
     @commands = []
+    @out = StringIO.new
   end
 
   def teardown
@@ -29,6 +30,7 @@ class ToolchainImageTest < Minitest::Test
       rename: -> { File.rename(path("ci/packages.lock"), path("ci/other.lock")) },
       move: -> { FileUtils.mkdir_p(path("ci/sub")) && File.rename(path("ci/packages.lock"), path("ci/sub/packages.lock")) },
       hidden: -> { write "ci/.dockerignore", "x\n" },
+      directory: -> { Dir.mkdir(path("ci/empty")) },
     }
     changes.each do |kind, change|
       teardown
@@ -37,6 +39,33 @@ class ToolchainImageTest < Minitest::Test
       change.call
       refute_equal before, digest, "#{kind} must change the digest"
     end
+  end
+
+  def test_digest_tracks_executable_bits_and_survives_a_copy
+    file = path("ci/Dockerfile")
+    File.chmod(0o644, file)
+    before = digest
+    File.chmod(0o755, file)
+    refute_equal before, digest
+    FileUtils.cp_r(path("ci"), path("copy"), preserve: true)
+    assert_equal digest, ToolchainImage.content_digest(path("copy"))
+  end
+
+  def test_digest_rejects_a_link_to_identical_bytes
+    file = path("ci/packages.lock")
+    File.rename(file, path("outside"))
+    File.symlink("../outside", file)
+    pin PINNED
+    error = assert_raises(ToolchainImage::Stop) { image(label: "unused").use }
+    assert_equal "Expected a regular file or directory at #{file}.", error.message
+    assert_empty @commands
+  end
+
+  def test_digest_rejects_a_special_file_before_reading_it
+    pipe = path("ci/pipe")
+    File.mkfifo(pipe)
+    error = assert_raises(ToolchainImage::Stop) { digest }
+    assert_equal "Expected a regular file or directory at #{pipe}.", error.message
   end
 
   def test_digest_keeps_file_boundaries
@@ -50,6 +79,7 @@ class ToolchainImageTest < Minitest::Test
   def test_use_tags_the_pinned_image_that_matches_ci
     pin PINNED
     assert_equal PINNED, image(label: digest).use
+    assert_equal PINNED, @commands.fetch(1).last
     assert_equal ["docker", "tag", PINNED, "gemma-ci"], @commands.last
   end
 
@@ -83,33 +113,74 @@ class ToolchainImageTest < Minitest::Test
     assert_equal PINNED, image.pinned_reference
   end
 
-  def test_publish_builds_and_pushes_new_content
-    assert_equal PINNED, image(failing: "pull").publish
-    assert_equal %w[pull build push image], @commands.map { |command| command[1] }
-    assert_includes @commands[1], "#{ToolchainImage::LABEL}=#{digest}"
+  def test_publish_builds_and_pushes_only_missing_content
+    ["manifest for #{tag} not found: manifest unknown: manifest unknown",
+     "failed to resolve reference \"#{tag}\": #{tag}: not found", "not found"].each do |message|
+      @commands.clear
+      assert_equal PINNED, image(pull_error: "Error response from daemon: #{message}").publish
+      assert_equal %w[pull build push image image], @commands.map { |command| command[1] }
+      assert_equal ["docker", "pull", "--quiet", tag], @commands.first
+      assert_equal ["docker", "build", "--label", "#{ToolchainImage::LABEL}=#{digest}",
+                    "--tag", tag, path("ci")], @commands[1]
+      assert_equal ["docker", "push", "--quiet", tag], @commands[2]
+      assert_equal [tag, PINNED], @commands.last(2).map(&:last)
+    end
+  end
+
+  def test_publish_stops_on_registry_or_client_failure
+    ["503 Service Unavailable", "unauthorized: denied", "credential helper not found",
+     "Error response from daemon: proxy: not found"].each do |message|
+      @commands.clear
+      error = assert_raises(ToolchainImage::Stop) { image(pull_error: message).publish }
+      assert_equal message, error.message
+      assert_equal [["docker", "pull", "--quiet", tag]], @commands
+      assert_empty @out.string
+    end
+  end
+
+  def test_publish_rejects_a_wrong_label_without_printing_a_pin
+    wrong = "0" * 64
+    error = assert_raises(ToolchainImage::Stop) { image(label: wrong).publish }
+    assert_equal "Image #{PINNED} was built from ci/ content #{wrong}, expected #{digest}.", error.message
+    assert_equal %w[pull image image], @commands.map { |command| command[1] }
+    assert_empty @out.string
   end
 
   def test_publish_keeps_the_image_that_already_exists
     assert_equal PINNED, image.publish
-    assert_equal %w[pull image], @commands.map { |command| command[1] }
+    assert_equal %w[pull image image], @commands.map { |command| command[1] }
+    assert_equal [tag, tag, PINNED], @commands.map(&:last)
+    assert_equal "Pin this line in #{ToolchainImage::PIN_FILE}:\n#{PINNED}\n", @out.string
   end
 
   def test_publish_stops_when_the_push_fails
-    error = assert_raises(ToolchainImage::Stop) { image(failing: %w[pull push]).publish }
-    assert_match(/\ACommand failed: docker push/, error.message)
+    error = assert_raises(ToolchainImage::Stop) { image(pull_error: "manifest unknown", failing: "push").publish }
+    assert_equal "Command failed: docker push --quiet #{tag}", error.message
+    assert_empty @out.string
   end
 
   private
 
-  def image(label: nil, failing: [])
+  def tag
+    "#{NAME}:content-#{digest}"
+  end
+
+  def image(label: digest, failing: nil, pull_error: nil)
     shell = lambda do |*command|
       @commands << command
-      next [false, ""] if Array(failing).include?(command[1])
+      next [false, pull_error] if command[1] == "pull" && pull_error
+      next [false, ""] if failing == command[1]
 
-      output = command.include?("{{index .RepoDigests 0}}") ? "#{PINNED}\n" : "#{label}\n"
-      [true, output]
+      case command[4]
+      when "{{index .RepoDigests 0}}"
+        [true, command.last == tag ? "#{PINNED}\n" : ""]
+      when "{{index .Config.Labels \"#{ToolchainImage::LABEL}\"}}"
+        [true, command.last == PINNED ? "#{label}\n" : "other image\n"]
+      else
+        [true, ""]
+      end
     end
-    ToolchainImage.new(@root, shell: shell, out: StringIO.new)
+    ToolchainImage.new(@root, shell: shell, out: @out)
   end
 
   def digest

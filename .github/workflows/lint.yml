@@ -13,32 +13,27 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
 
-      - name: Test the toolchain image script
-        run: ruby scripts/toolchain_image_test.rb
+      - name: Test image publication and probe discovery
+        run: |
+          ruby scripts/toolchain_image_test.rb
+          ruby scripts/compile_api_card_probes_test.rb
 
       - name: Pull the pinned toolchain image
         run: ruby scripts/toolchain_image.rb use
+
+      - name: Test changed-line linting
+        run: GEMMA_LINT_IMAGE=gemma-ci ruby scripts/lint_test.rb
 
       - name: Install dependencies from the committed lock
         run: docker run --rm -v "$PWD":/app gemma-ci minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
 
       - name: Check formatting
-        run: docker run --rm -v "$PWD":/app gemma-ci crystal-alpha tool format --check src spec
+        run: docker run --rm -v "$PWD":/app gemma-ci crystal-alpha tool format --check src spec examples
 
-      # Building Ameba takes about a minute, so keep the binary until the
-      # image, the locked source or the build script changes.
-      - name: Restore the built Ameba
-        id: ameba
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: bin/ameba
-          key: ameba-${{ hashFiles('.github/toolchain-image.lock', 'shard.lock', 'scripts/lint.sh') }}
-
-      - name: Build and run the pinned Ameba
-        if: steps.ameba.outputs.cache-hit != 'true'
-        run: docker run --rm -v "$PWD":/app gemma-ci sh scripts/lint.sh
-
-      - name: Run the cached Ameba
-        if: steps.ameba.outputs.cache-hit == 'true'
-        run: docker run --rm -v "$PWD":/app gemma-ci bin/ameba src spec
+      - name: Lint changed lines
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: docker run --rm -v "$PWD":/app gemma-ci amber-lsp check --since "$BASE" --root /app

@@ -12,10 +12,15 @@ WORKDIR /toolchain
 ADD --checksum=sha256:2314219e7529f55a2697886e8f571d3d2a61a85bf0233dc91281e9a8d9e5feb8 \
   https://github.com/crimson-knight/crystal/releases/download/v1.22.3-incremental-12/crystal-alpha-linux-x86_64.tar.gz \
   crystal-alpha.tar.gz
-ADD --checksum=sha256:6e588ab8a1e0a1c2981f4108f73e6ce6f7daee7ddfe4182d73836bae12d234f4 \
-  https://github.com/crimson-knight/shards/releases/download/v2025.11.25.14/minecart-linux-x86_64.tar.gz \
+ADD --checksum=sha256:bdac271529cb95434ba75a0ccc6be963703d277c7ba6fecb7b98f63412d851a3 \
+  https://github.com/crimson-knight/shards/releases/download/v2025.11.25.15/minecart-linux-x86_64.tar.gz \
   minecart.tar.gz
+ADD --checksum=sha256:4bdaa7af446919467f7492ec2f4577feea3828996bee86f883cc7225eaa8fc84 \
+  https://github.com/amberframework/amber_cli/releases/download/v2.0.33/amber_cli-linux-x86_64.tar.gz \
+  amber_cli.tar.gz
 COPY toolchain_packages.lock install_pinned_toolchain.sh ./
 RUN sh install_pinned_toolchain.sh
 
+# The runner owns the checkout mounted at /app.
+RUN git config --system --add safe.directory /app
 WORKDIR /app

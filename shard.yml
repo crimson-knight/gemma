@@ -15,10 +15,6 @@ license: MIT
 repository: https://github.com/crimson-knight/gemma
 
 development_dependencies:
-  ameba:
-    github: crystal-ameba/ameba
-    # Ameba 1.7.0-dev
-    commit: cdd58b34b0d8a9c785d67183a7a8f07541549e55
   webmock:
     github: manastech/webmock.cr
     # v0.14.0
