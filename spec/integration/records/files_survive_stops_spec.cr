@@ -118,18 +118,20 @@ end
 
 # Saves *record* so that the database keeps the row while Grant gets no answer to
 # its COMMIT: the row is committed first, and then the connection closes.
-private def save_and_lose_the_answer(record : DeferredReferenceRecord) : Exception?
+private def save_and_lose_the_answer(record : DeferredReferenceRecord) : Nil
   lose_the_answer { record.save! }
 end
 
-private def lose_the_answer(& : ->) : Exception?
-  DeferredReferenceRecord.transaction do
-    yield
-    commit_and_close
+private LOST_ANSWER = "cannot commit - no transaction is active"
+
+private def lose_the_answer(& : ->) : Nil
+  raised = expect_raises(Grant::StatementInvalid, LOST_ANSWER) do
+    DeferredReferenceRecord.transaction do
+      yield
+      commit_and_close
+    end
   end
-  nil
-rescue error
-  error
+  raised.class.should eq(Grant::StatementInvalid)
 end
 
 private def commit_and_close : Nil
@@ -160,7 +162,7 @@ describe "files survive a save that stops" do
   it "keeps the file of a new record when the answer to COMMIT is lost" do
     record = DeferredReferenceRecord.new
     record.cover = IO::Memory.new("uploaded")
-    save_and_lose_the_answer(record).should be_a(Grant::StatementInvalid)
+    save_and_lose_the_answer(record)
 
     row = DeferredReferenceRecord.first!
     content_of(row.cover).should eq("uploaded")
@@ -170,7 +172,7 @@ describe "files survive a save that stops" do
     record = saved_record("original")
     original = record.cover
     record.cover = IO::Memory.new("replacement")
-    save_and_lose_the_answer(record).should be_a(Grant::StatementInvalid)
+    save_and_lose_the_answer(record)
 
     row = DeferredReferenceRecord.find!(record.id)
     content_of(row.cover).should eq("replacement")
@@ -187,15 +189,7 @@ describe "files survive a save that stops" do
   it "keeps the uploaded file and the draft when the database refuses the COMMIT" do
     record = DeferredReferenceRecord.new(parent_id: 9_999_999_i64)
     record.cover = IO::Memory.new("uploaded")
-    error = begin
-      record.save
-      nil
-    rescue refused
-      refused
-    end
-
-    error.should_not be_nil
-    error.try(&.message).to_s.should contain("FOREIGN KEY")
+    expect_raises(Grant::InvalidForeignKey, "FOREIGN KEY constraint failed") { record.save }
     DeferredReferenceRecord.count.should eq(0)
     stored_contents.should eq(["uploaded"])
     content_of(record.cover).should eq("uploaded")
@@ -206,7 +200,8 @@ describe "files survive a save that stops" do
     record = DeferredReferenceRecord.new
     record.cover = IO::Memory.new("uploaded")
     Log.capture("gemma") do |logs|
-      save_and_lose_the_answer(record).should be_a(Grant::StatementInvalid)
+      save_and_lose_the_answer(record)
+      stored_contents.should eq(["uploaded"])
       location = memory_storage("permanent").contents_by_storage_location.keys.first
       logs.check(:warn, "kept permanent:#{location}: nothing confirmed that its row was undone, so the row may name it")
     end
@@ -218,7 +213,7 @@ describe "files survive a save that stops" do
     while Gemma.delete_temporary_files_older_than(0.seconds).zero?
       Fiber.yield
     end
-    expect_raises(Gemma::FileNotFoundInStorageError) { record.save }
+    expect_raises(Gemma::FileNotFoundInStorageError, /file ".*" not found on storage/) { record.save }
 
     content_of(DeferredReferenceRecord.find!(record.id).cover).should eq("original")
     stored_contents.should eq(["original"])
@@ -227,7 +222,8 @@ describe "files survive a save that stops" do
   it "keeps the file when the block is left with return and the answer to COMMIT is lost" do
     record = DeferredReferenceRecord.new
     record.cover = IO::Memory.new("uploaded")
-    expect_raises(Grant::StatementInvalid) { save_and_return(record, answer_is_lost: true) }
+    raised = expect_raises(Grant::StatementInvalid, LOST_ANSWER) { save_and_return(record, answer_is_lost: true) }
+    raised.class.should eq(Grant::StatementInvalid)
 
     content_of(DeferredReferenceRecord.first!.cover).should eq("uploaded")
   end
@@ -235,7 +231,7 @@ describe "files survive a save that stops" do
   it "keeps the file when the block is left with return and the database refuses the COMMIT" do
     record = DeferredReferenceRecord.new(parent_id: 9_999_999_i64)
     record.cover = IO::Memory.new("uploaded")
-    expect_raises(Exception, "FOREIGN KEY") { save_and_return(record, answer_is_lost: false) }
+    expect_raises(Grant::InvalidForeignKey, "FOREIGN KEY constraint failed") { save_and_return(record, answer_is_lost: false) }
 
     DeferredReferenceRecord.count.should eq(0)
     stored_contents.should eq(["uploaded"])
@@ -259,10 +255,10 @@ describe "files of a save whose transaction is undone" do
   it "deletes the new file and keeps the old one when the block of the outer transaction raises" do
     record = saved_record("original")
     record.cover = IO::Memory.new("replacement")
-    expect_raises(Exception, "stop") do
+    expect_raises(StopAfterTheWrite, "stop") do
       DeferredReferenceRecord.transaction do
         record.save!
-        raise "stop"
+        raise StopAfterTheWrite.new("stop")
       end
     end
 
@@ -288,10 +284,10 @@ describe "files of a save whose transaction is undone" do
   it "keeps both files when the transaction of a model without attachments is undone" do
     record = saved_record("original")
     record.cover = IO::Memory.new("replacement")
-    expect_raises(Exception, "stop") do
+    expect_raises(StopAfterTheWrite, "stop") do
       PlainStoppedRecord.transaction do
         record.save!
-        raise "stop"
+        raise StopAfterTheWrite.new("stop")
       end
     end
 
@@ -322,11 +318,11 @@ describe "files of a destroy" do
 
   it "keeps the file when the outer transaction is undone" do
     record = saved_record("original")
-    expect_raises(Exception, "stop") do
+    expect_raises(StopAfterTheWrite, "stop") do
       DeferredReferenceRecord.transaction do
         record.destroy.should be_true
         stored_contents.should eq(["original"])
-        raise "stop"
+        raise StopAfterTheWrite.new("stop")
       end
     end
 
@@ -358,7 +354,7 @@ describe "files of a destroy" do
 
   it "keeps the file when the answer to COMMIT is lost" do
     record = saved_record("original")
-    lose_the_answer { record.destroy.should be_true }.should be_a(Grant::StatementInvalid)
+    lose_the_answer { record.destroy.should be_true }
 
     DeferredReferenceRecord.count.should eq(0)
     stored_contents.should eq(["original"])
@@ -367,6 +363,28 @@ end
 
 describe "a save that writes every column" do
   before_each { reset_storages }
+
+  it "restores a single file and a list reloaded inside another database's transaction" do
+    listing = saved_listing
+    reader = EveryColumnListing.find!(listing.id)
+    EveryColumnListing.transaction do
+      IntegrationUser.transaction do
+        listing.floor_plan = IO::Memory.new("new plan")
+        listing.list_of_documents = [IO::Memory.new("new document")]
+        listing.save!
+        reader.reload
+        content_of(reader.floor_plan).should eq("new plan")
+        content_of(reader.list_of_documents.first).should eq("new document")
+      end
+      stored_contents.should eq(["new document", "new plan", "old document", "old plan"])
+      raise Grant::Transaction::Rollback.new
+    end
+    content_of(reader.floor_plan).should eq("old plan")
+    content_of(reader.list_of_documents.first).should eq("old document")
+    stored_contents.should eq(["old document", "old plan"])
+    listing.save!
+    stored_contents.should eq(["new document", "new plan"])
+  end
 
   it "refuses a title save whose attachments someone else has replaced" do
     listing = saved_listing

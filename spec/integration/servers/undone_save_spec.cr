@@ -124,8 +124,8 @@ private def raise_after_a_schema_change(model : T.class, error : Exception, *, i
     model.transaction do
       in_savepoint ? model.transaction(requires_new: true) { save_and_change.call } : save_and_change.call
     end
-  rescue reached
-    raised = reached
+  rescue exception
+    raised = exception
   end
   {listing, raised}
 ensure
@@ -155,7 +155,7 @@ end
 # These databases undo a schema change with the rest of the transaction.
 private macro examples_for_an_undone_schema_change(model)
   it "undoes the row and deletes the new file when the block raises after a schema change" do
-    [Exception.new("stop"), Grant::Transaction::Rollback.new].each do |error|
+    [StopAfterTheRowIsWritten.new("stop"), Grant::Transaction::Rollback.new].each do |error|
       reset_storages
       listing, raised = raise_after_a_schema_change({{ model }}, error)
       raised.should eq(error.is_a?(Grant::Transaction::Rollback) ? nil : error)
@@ -219,12 +219,14 @@ describe "a save that is undone" do
       examples_for_an_undone_save("Mysql")
 
       it "keeps the file of the row that a schema change committed" do
-        [Exception.new("stop"), Grant::Transaction::Rollback.new].each do |error|
+        [StopAfterTheRowIsWritten.new("stop"), Grant::Transaction::Rollback.new].each do |error|
           [false, true].each do |in_savepoint|
             reset_storages
             listing, raised = raise_after_a_schema_change(MysqlListing, error, in_savepoint: in_savepoint)
             if in_savepoint
-              raised.try(&.message).to_s.should match(/SAVEPOINT sp_\d+ does not exist/)
+              refusal = raised || fail("Expected the missing savepoint error")
+              refusal.class.should eq(Grant::StatementInvalid)
+              refusal.message.to_s.should match(/Error 1305: SAVEPOINT sp_\d+ does not exist/)
             else
               raised.should eq(error.is_a?(Grant::Transaction::Rollback) ? nil : error)
             end
@@ -237,17 +239,19 @@ describe "a save that is undone" do
       end
 
       it "deletes the new file when the block raises without a schema change" do
-        [Exception.new("stop"), Grant::Transaction::Rollback.new].each do |error|
+        [StopAfterTheRowIsWritten.new("stop"), Grant::Transaction::Rollback.new].each do |error|
           reset_storages
           listing = edited_listing(MysqlListing)
-          begin
+          raised = begin
             MysqlListing.transaction do
               listing.save!
               raise error
             end
-          rescue raised
-            raised.should be(error)
+            nil
+          rescue exception
+            exception
           end
+          raised.should eq(error.is_a?(Grant::Transaction::Rollback) ? nil : error)
           content_of(MysqlListing.find!(listing.id).cover).should eq("original")
           permanent_contents.should eq(["original"])
         end

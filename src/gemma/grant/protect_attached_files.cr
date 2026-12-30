@@ -67,12 +67,18 @@ module Gemma::Grant
       answer_of_grant && !save_was_undone
     end
 
+    # Only a new, still-open transaction belongs to this invocation.
+    # collar: none, save_stops_anywhere_spec walks joined, independent and closed states.
+    def self.can_mark_block?(same_as_enclosing : Bool, is_open : Bool) : Bool
+      !same_as_enclosing && is_open
+    end
+
     # MySQL commits the open transaction at a schema change, and its savepoints go
     # with it. A savepoint set right after BEGIN shows later whether that happened.
     # collar: none, internal step of the model's .transaction; undone_save_spec covers it through a schema change on MySQL.
-    def self.mark_beginning(enclosing : ::Grant::Transaction::TransactionState?) : Nil
-      return unless transaction = ::Grant::Transaction.current_state?
-      return if transaction.same?(enclosing) || transaction.begin_pending? || !transaction.adapter.mysql?
+    def self.mark_beginning(transaction : ::Grant::Transaction::TransactionState?, enclosing : ::Grant::Transaction::TransactionState?) : Nil
+      return unless transaction && can_mark_block?(transaction.same?(enclosing), transaction.open?)
+      return if transaction.begin_pending? || !transaction.adapter.mysql?
       transaction.adapter.open(&.unprepared.exec("SAVEPOINT #{BEGINNING}"))
     end
 
@@ -92,9 +98,8 @@ module Gemma::Grant
     # An error of COMMIT itself can pass here too, when the block was left with
     # `return` or `break`; the transaction is closed by then.
     # collar: none, internal step of the model's .transaction; files_survive_stops_spec covers both sides through it.
-    def self.note_raising_block(enclosing : ::Grant::Transaction::TransactionState?) : Nil
-      return unless transaction = ::Grant::Transaction.current_state?
-      return if transaction.same?(enclosing) || !transaction.open?
+    def self.note_raising_block(transaction : ::Grant::Transaction::TransactionState?, enclosing : ::Grant::Transaction::TransactionState?) : Nil
+      return unless transaction && can_mark_block?(transaction.same?(enclosing), transaction.open?)
       transaction.gemma_block_raised = true
       transaction.gemma_was_open_until_then = still_open?(transaction)
     end
@@ -105,15 +110,15 @@ module Gemma::Grant
 
     # A nonjoinable savepoint consumes both halves of a callback pair.
     # Re-enlist the undo on its parent, once per release on this connection.
-    def self.keep_undo_until_commit(restore_record : Proc(Nil), undo : Proc(Nil)) : Nil
-      return unless transaction = ::Grant::Transaction.current_state?
+    # collar: none, transaction_boundaries_spec and commit_without_an_answer_spec cover releases and rollback.
+    def self.keep_undo_until_commit(transaction : ::Grant::Transaction::TransactionState, restore_record : Proc(Nil), undo : Proc(Nil)) : Nil
       released = Proc(Nil).new do
-        if transaction.same?(::Grant::Transaction.current_state?)
-          ::Grant::Transaction.enlist_record_rollback_action(restore_record)
-          keep_undo_until_commit(restore_record, undo)
+        if transaction.open?
+          transaction.list_of_record_rollback_actions << restore_record
+          keep_undo_until_commit(transaction, restore_record, undo)
         end
       end
-      ::Grant::Transaction.enqueue_pending_callback(released, undo)
+      transaction.pending_callbacks << {on_commit: released, on_rollback: undo}
     end
   end
 end

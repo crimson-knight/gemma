@@ -86,11 +86,8 @@ src/gemma/grant/convert_attached_file_for_database_column.cr	library/changed-met
 src/gemma/grant/convert_attached_file_for_database_column.cr	library/changed-method-collar	#to_db	2
 src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#current_attachment_row	1
 src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#destroy	1
-src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#reload	1
-src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#settle_deleted_files	1
 src/gemma/grant/protect_attached_files.cr	library/changed-method-collar	.can_delete?	1
 src/gemma/grant/protect_attached_files.cr	library/changed-method-collar	.can_promote?	1
-src/gemma/grant/protect_attached_files.cr	library/changed-method-collar	.keep_undo_until_commit	1
 src/gemma/grant/protect_attached_files.cr	library/changed-method-collar	.needs_copy?	1
 src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#add_file	1
 src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#attach_form_value	1

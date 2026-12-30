@@ -8,6 +8,8 @@
   saved row names. The record keeps its draft for another try, and Gemma logs the
   storage and location of the file it kept. If the row was not stored, that file
   is an extra one, and nothing removes it yet.
+- When transactions on two databases overlap, a reloaded record now follows
+  the rollback of its own database.
 - A Grant model that writes every column on each save now compares all of its
   attachments with the row first. Before, a save of only the title could write
   back the name of a file that someone else had just replaced. That save is now

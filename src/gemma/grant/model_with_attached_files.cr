@@ -53,11 +53,14 @@ module Gemma
         def self.transaction(options : ::Grant::Transaction::Options, & : -> T) : T? forall T
           enclosing = ::Grant::Transaction.current_state_for?(transaction_adapter)
           super(options) do
-            ::Gemma::Grant::ProtectAttachedFiles.mark_beginning(enclosing)
+            # COMMIT can fail on the way out of a return, after Grant has
+            # removed this state and exposed a different database's transaction.
+            current = ::Grant::Transaction.current_state_for?(transaction_adapter)
+            ::Gemma::Grant::ProtectAttachedFiles.mark_beginning(current, enclosing)
             begin
               yield
             rescue error
-              ::Gemma::Grant::ProtectAttachedFiles.note_raising_block(enclosing)
+              ::Gemma::Grant::ProtectAttachedFiles.note_raising_block(current, enclosing)
               raise error
             end
           end
@@ -94,12 +97,14 @@ module Gemma
       end
 
       # Rebuilds the attachment baselines only after Grant finds the row.
+      # collar: none, commit_without_an_answer_spec checks reload across two databases.
       def reload : self
         # A second handle can reload an intermediate save before writing its
         # own version. Restore its pre-reload columns along with Grant's saves.
-        restore_record = __transaction_rollback_action if ::Grant::Transaction.current_state?
+        transaction = ::Grant::Transaction.current_state_for?(self.class.transaction_adapter)
+        restore_record = __transaction_rollback_action if transaction
         super
-        if restore_record
+        if transaction && restore_record
           undo_reload = Proc(Nil).new do
             restore_record.call
             {% for field in @type.instance_vars %}
@@ -113,8 +118,10 @@ module Gemma
               {% end %}
             {% end %}
           end
-          ::Grant::Transaction.enlist_record_rollback_action(undo_reload)
-          ProtectAttachedFiles.keep_undo_until_commit(undo_reload, Proc(Nil).new { })
+          # Grant's enlist helper targets the top of the fiber stack. Unlike
+          # save, reload can run with another database on top.
+          transaction.list_of_record_rollback_actions << undo_reload
+          ProtectAttachedFiles.keep_undo_until_commit(transaction, undo_reload, Proc(Nil).new { })
         end
         {% for field in @type.instance_vars %}
           {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
@@ -178,7 +185,7 @@ module Gemma
         save_was_undone = true
         finished = false
         database_ended_transaction = false
-        transaction = ::Grant::Transaction.current_state? || raise Gemma::Error.new("Expected the save to run in a transaction")
+        transaction = ::Grant::Transaction.current_state_for?(self.class.transaction_adapter) || raise Gemma::Error.new("Expected the save to run in a transaction")
         undo = Proc(Nil).new do
           ending = ProtectAttachedFiles.ending_of(row_may_be_written, transaction.open?, transaction.gemma_block_raised?, transaction.gemma_was_open_until_then?, database_ended_transaction)
           can_delete = ProtectAttachedFiles.can_delete_promoted?(ending)
@@ -193,7 +200,7 @@ module Gemma
           if list_of_undo_actions.empty?
             # No savepoint: what Grant writes stands, also if the app handles an error.
             save_was_undone = false
-            ProtectAttachedFiles.keep_undo_until_commit(restore_record, undo)
+            ProtectAttachedFiles.keep_undo_until_commit(transaction, restore_record, undo)
             block.call
           else
             # A savepoint of its own: when the database confirms that it undid the
@@ -201,7 +208,7 @@ module Gemma
             self.class.transaction(requires_new: true) do
               # An undone record is as new and as edited as before this save.
               ::Grant::Transaction.enlist_record_rollback_action(restore_record)
-              ProtectAttachedFiles.keep_undo_until_commit(restore_record, undo)
+              ProtectAttachedFiles.keep_undo_until_commit(transaction, restore_record, undo)
               row_may_be_written = true
               block.call
               raise ::Grant::Transaction::Rollback.new if around_halted?
@@ -245,9 +252,11 @@ module Gemma
         settle_deleted_files(row, restore_record)
       end
 
+      # collar: none, commit_without_an_answer_spec rolls back both delete paths.
       private def settle_deleted_files(row : self?, restore_record : Proc(Nil)) : Nil
         return unless destroyed?
-        ProtectAttachedFiles.keep_undo_until_commit(restore_record, Proc(Nil).new { })
+        transaction = ::Grant::Transaction.current_state_for?(self.class.transaction_adapter) || raise Gemma::Error.new("Expected the deletion to run in a transaction")
+        ProtectAttachedFiles.keep_undo_until_commit(transaction, restore_record, Proc(Nil).new { })
         ::Grant::Transaction.after_all_transactions_commit do
           {% for field in @type.instance_vars %}
             {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}

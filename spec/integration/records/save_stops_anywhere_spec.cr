@@ -189,7 +189,19 @@ module SaveStopsAnywhere
   # The one move the program makes from here.
   def advance(facts : Facts, fault : Fault) : Facts
     case facts.step
-    when .compare_with_row? then compare(facts, fault)
+    when .compare_with_row?                                               then compare(facts, fault)
+    when .copy_to_permanent?, .finish_copy?, .flush_to_disk?, .write_row? then advance_write(facts, fault)
+    when .send_commit?                                                    then commit(facts, fault)
+    when .hear_answer?                                                    then facts.copy_with(step: Step::DeleteReplacedFile)
+    when .delete_replaced_file?                                           then delete_replaced(facts).copy_with(step: Step::DeleteDraft)
+    when .delete_draft?                                                   then facts.copy_with(draft: false, answered_true: RULES.answer_of_save(true, false), step: Step::Stored)
+    when .undo?                                                           then undo(facts, fault)
+    else                                                                       facts
+    end
+  end
+
+  private def advance_write(facts : Facts, fault : Fault) : Facts
+    case facts.step
     when .copy_to_permanent?
       following = fault.commit_before_copy_is_complete? ? Step::WriteRow : Step::FinishCopy
       facts.copy_with(partial: facts.partial | facts.own, step: following)
@@ -202,12 +214,7 @@ module SaveStopsAnywhere
       facts = delete_replaced(facts) if fault.delete_replaced_file_before_commit?
       facts = facts.copy_with(draft: false) if fault.delete_draft_before_commit?
       facts.copy_with(row_locked: true, step: Step::SendCommit)
-    when .send_commit?          then commit(facts, fault)
-    when .hear_answer?          then facts.copy_with(step: Step::DeleteReplacedFile)
-    when .delete_replaced_file? then delete_replaced(facts).copy_with(step: Step::DeleteDraft)
-    when .delete_draft?         then facts.copy_with(draft: false, answered_true: RULES.answer_of_save(true, false), step: Step::Stored)
-    when .undo?                 then undo(facts, fault)
-    else                             facts
+    else raise "Expected a file or row write"
     end
   end
 
@@ -269,13 +276,32 @@ module SaveStopsAnywhere
   # What else can happen after a move. `nil` when it cannot happen here.
   def interrupt(facts : Facts, event : Event, fault : Fault) : Facts?
     case event
-    when .second_saver_saves? then second_save(facts)
+    when .second_saver_saves?    then second_save(facts)
+    when .app_handles_the_error? then app_handles_the_error(facts, fault)
+    when .storage_refuses?       then storage_refuses(facts)
+    when .saver_tries_again?     then retry_save(facts)
+    when .commit_arrives_late?
+      return unless facts.commit_is_on_its_way
+      commit(facts, fault).copy_with(commit_is_on_its_way: false, step: facts.step)
+    when .power_fails?, .program_stops?                                        then interrupt_program(facts, event)
+    when .connection_is_lost?, .answer_times_out?, .client_fails_after_commit? then interrupt_connection(facts, event)
+    else                                                                            interrupt_write(facts, event, fault)
+    end
+  end
+
+  private def interrupt_program(facts : Facts, event : Event) : Facts?
+    case event
     when .power_fails?
       return if facts.partial == NONE && facts.in_memory == NONE && !facts.running && facts.row_file == facts.row_file_on_disk
       facts.copy_with(running: false, row_locked: false, partial: NONE, in_memory: NONE, row_file: facts.row_file_on_disk, commit_is_on_its_way: false, disturbed: true, second_saver_waits: false)
     when .program_stops?
       return if !facts.running
       facts.copy_with(running: false, row_locked: facts.commit_is_on_its_way, disturbed: true)
+    end
+  end
+
+  private def interrupt_connection(facts : Facts, event : Event) : Facts?
+    case event
     when .connection_is_lost?
       return if !facts.running || facts.step > Step::HearAnswer
       undo_because(facts, facts.step < Step::WriteRow ? Reason::RowWasNotWritten : Reason::ConnectionWasLost)
@@ -283,29 +309,32 @@ module SaveStopsAnywhere
       return if !facts.running
       return undo_because(facts, :answer_timed_out) if facts.step.hear_answer?
       undo_because(facts, :commit_is_late).copy_with(commit_is_on_its_way: true, row_locked: true) if facts.step.send_commit?
-    when .commit_arrives_late?
-      return unless facts.commit_is_on_its_way
-      commit(facts, fault).copy_with(commit_is_on_its_way: false, step: facts.step)
     when .client_fails_after_commit?
       undo_because(facts, :client_failed) if facts.running && facts.step.hear_answer?
-    when .database_refuses?
-      undo_because(facts, :savepoint_was_undone) if facts.running && facts.step.write_row?
-    when .database_refuses_commit?
-      undo_because(facts, :commit_was_refused) if facts.running && facts.step.send_commit?
-    when .database_ends_transaction?
-      undo_because(facts, :database_ended_transaction) if facts.running && facts.step.write_row?
-    when .block_raises?
-      undo_because(facts, :block_raised) if facts.running && facts.step.send_commit?
-    when .block_raises_after_schema_change?
-      undo_because(commit(facts, fault), :schema_change_committed) if facts.running && facts.step.send_commit?
-    when .app_handles_the_error? then app_handles_the_error(facts, fault)
-    when .storage_refuses?       then storage_refuses(facts)
-    when .saver_tries_again?
-      return if !facts.running || facts.commit_is_on_its_way || !facts.step.undone? || facts.own == RETRY || !facts.change.uploads?
-      # A new record has no row to compare with, so its saver starts over.
-      return if facts.change.create? && facts.row_exists
-      facts.copy_with(own: RETRY, reason: Reason::None, app_handled_the_error: false, step: Step::CompareWithRow)
     end
+  end
+
+  private def interrupt_write(facts : Facts, event : Event, fault : Fault) : Facts?
+    return unless facts.running
+    case event
+    when .database_refuses?
+      undo_because(facts, :savepoint_was_undone) if facts.step.write_row?
+    when .database_refuses_commit?
+      undo_because(facts, :commit_was_refused) if facts.step.send_commit?
+    when .database_ends_transaction?
+      undo_because(facts, :database_ended_transaction) if facts.step.write_row?
+    when .block_raises?
+      undo_because(facts, :block_raised) if facts.step.send_commit?
+    when .block_raises_after_schema_change?
+      undo_because(commit(facts, fault), :schema_change_committed) if facts.step.send_commit?
+    end
+  end
+
+  private def retry_save(facts : Facts) : Facts?
+    return if !facts.running || facts.commit_is_on_its_way || !facts.step.undone? || facts.own == RETRY || !facts.change.uploads?
+    # A new record has no row to compare with, so its saver starts over.
+    return if facts.change.create? && facts.row_exists
+    facts.copy_with(own: RETRY, reason: Reason::None, app_handled_the_error: false, step: Step::CompareWithRow)
   end
 
   # A step of the save raised, and the app goes on to COMMIT.
@@ -349,12 +378,15 @@ module SaveStopsAnywhere
       disturbed: true, second_saver_waits: false)
   end
 
+  private def lost_draft?(facts : Facts) : Bool
+    facts.change.uploads? && !facts.draft && (facts.step.refused? || facts.step.undone? || facts.before_commit?)
+  end
+
   def broken_rule(facts : Facts) : String?
     return ANSWER if facts.ended? && facts.answered_true != facts.step.stored?
     return EXISTS unless (facts.row_file & ~facts.complete) == NONE
     return ONE_WINS if facts.overwrote_other_save
-    # The draft of a save that did not end as stored is there for another try.
-    return DRAFT if facts.change.uploads? && !facts.draft && (facts.step.refused? || facts.step.undone? || facts.before_commit?)
+    return DRAFT if lost_draft?(facts)
     return unless facts.ended? && facts.running
     return ENDS if !facts.disturbed && !facts.step.stored?
     NO_EXCESS if !facts.may_have_leftovers && facts.everything != facts.row_file
@@ -395,7 +427,7 @@ module SaveStopsAnywhere
     events = Set(Event).new
     moves = 0_u32
     leftovers = 0_u32
-    cursor = 0
+    cursor = 0_u32
     while facts = queue[cursor]?
       cursor += 1
       steps << facts.step
@@ -441,6 +473,204 @@ describe SaveStopsAnywhere do
       fail "Expected a broken rule" unless result.is_a?({String, String})
       STDOUT.puts "\n#{fault}: #{result[0]} After: #{result[1]}"
       result[0].should eq(rule)
+    end
+  end
+end
+
+# Walks the tree of two transactions. Each edge adds one fact to the history:
+# a block opens, a file is saved, a block ends, or the app handles an error.
+class WalkNestedTransactions
+  RULES     = Gemma::Grant::ProtectAttachedFiles
+  EXISTS    = SaveStopsAnywhere::EXISTS
+  UNCHANGED = "A block leaves every transaction it did not open unchanged."
+  UNDONE    = "After a plain rollback the new file is gone and its draft is there."
+
+  # One bit per saved file. Both rows can be stored independently.
+  OUTER = 1_u8
+  INNER = 2_u8
+
+  enum Nesting
+    Joined
+    Savepoint
+    Independent
+    OtherDatabase
+
+    def shares_transaction? : Bool
+      joined? || savepoint?
+    end
+  end
+
+  enum Exit
+    Commit
+    Return
+    Raise
+    Rollback
+
+    def rolls_back? : Bool
+      raise? || rollback?
+    end
+  end
+
+  enum Answer
+    NoCommit
+    Success
+    Refusal
+    LostAndStored
+    LostAndAbsent
+
+    def failed_commit? : Bool
+      refusal? || lost_and_stored? || lost_and_absent?
+    end
+  end
+
+  enum Fault
+    None
+    ReadStackAfterReturn
+    MarkJoinedBlock
+    DeleteAfterLostAnswer
+    KeepAfterRollback
+    DropDraft
+  end
+
+  record Facts, complete : UInt8 = 0_u8, drafts : UInt8 = 0_u8, stored : UInt8 = 0_u8,
+    rolled_back : UInt8 = 0_u8, outer_was_marked : Bool = false
+
+  getter states = 1_u16
+  getter moves = 0_u16
+  getter paths = 0_u16
+  getter list_of_violations = Set(String).new
+
+  def initialize(@fault : Fault = Fault::None)
+  end
+
+  # Branches only at a real COMMIT. Joined blocks and savepoints have no
+  # independent answer, and a Rollback signal is swallowed by Grant.
+  private def each_exit(real : Bool, & : Exit, Answer ->) : Nil
+    Exit.values.each do |exit|
+      if real && !exit.rolls_back?
+        Answer.values.each { |answer| yield exit, answer unless answer.no_commit? }
+      else
+        yield exit, Answer::NoCommit
+      end
+    end
+  end
+
+  private def record_move(facts : Facts) : Facts
+    @moves += 1
+    @states += 1
+    @list_of_violations << EXISTS unless (facts.stored & ~facts.complete).zero?
+    @list_of_violations << UNCHANGED if facts.outer_was_marked
+    @list_of_violations << UNDONE unless (facts.rolled_back & facts.complete).zero? && (facts.rolled_back & facts.drafts) == facts.rolled_back
+    facts
+  end
+
+  private def save_file(facts : Facts, file : UInt8) : Facts
+    record_move(facts.copy_with(complete: facts.complete | file, drafts: facts.drafts | file))
+  end
+
+  # The database's decision is independent of Gemma's evidence for deletion.
+  private def settle_file(facts : Facts, files : UInt8, answer : Answer, marked : Bool, savepoint : Bool = false) : Facts
+    stored = answer.success? || answer.lost_and_stored?
+    facts = record_move(facts.copy_with(stored: facts.stored | files)) if stored
+    return record_move(facts.copy_with(drafts: facts.drafts & ~files)) if answer.success?
+    ending = RULES.ending_of(true, savepoint, marked, marked, false)
+    delete = RULES.can_delete_promoted?(ending)
+    delete = true if @fault.delete_after_lost_answer? && answer.lost_and_stored?
+    delete = false if @fault.keep_after_rollback? && answer.no_commit?
+    drafts = @fault.drop_draft? ? facts.drafts & ~files : facts.drafts
+    rolled_back = answer.no_commit? ? facts.rolled_back | files : facts.rolled_back
+    record_move(facts.copy_with(complete: delete ? facts.complete & ~files : facts.complete, drafts: drafts, rolled_back: rolled_back))
+  end
+
+  private def settle_inner(facts : Facts, nesting : Nesting, exit : Exit, answer : Answer) : Facts
+    files = facts.complete & INNER
+    if nesting.shares_transaction?
+      # Joining leaves even a Rollback's writes for the outer transaction.
+      return settle_file(facts, files, answer, false, savepoint: true) if nesting.savepoint? && exit.rolls_back?
+      return record_move(facts)
+    end
+
+    marked = exit.rolls_back? && RULES.can_mark_block?(false, true)
+    facts = settle_file(facts, files, answer, marked)
+    return facts unless exit.return? && answer.failed_commit?
+    # The captured state is closed. A fresh stack lookup instead sees the
+    # outer state, which was never the enclosing state on another database.
+    reads_parent = @fault.read_stack_after_return?
+    same_as_enclosing = reads_parent && nesting.independent?
+    changed = RULES.can_mark_block?(same_as_enclosing, reads_parent)
+    record_move(facts.copy_with(outer_was_marked: changed))
+  end
+
+  private def settle_outer(facts : Facts, nesting : Nesting, exit : Exit, answer : Answer) : Nil
+    files = facts.complete & (nesting.shares_transaction? ? OUTER | INNER : OUTER)
+    files &= ~facts.rolled_back
+    marked = facts.outer_was_marked || (exit.rolls_back? && RULES.can_mark_block?(false, true))
+    settle_file(facts, files, answer, marked)
+    @paths += 1
+  end
+
+  private def end_inner(facts : Facts, nesting : Nesting, exit : Exit, answer : Answer) : Nil
+    facts = settle_inner(facts, nesting, exit, answer)
+    if exit.raise? || answer.failed_commit?
+      settle_outer(facts, nesting, Exit::Raise, Answer::NoCommit)
+      facts = record_move(facts) # The app catches the error and continues.
+    end
+    each_exit(true) { |ending, result| settle_outer(facts, nesting, ending, result) }
+    return unless (facts.complete & OUTER).zero?
+    later = save_file(facts, OUTER)
+    each_exit(true) { |ending, result| settle_outer(later, nesting, ending, result) }
+  end
+
+  # Visits both orders of the saves and both single-save cases, including
+  # a save of the outer model while the other database is on top.
+  def walk_paths : Nil
+    [Facts.new, save_file(Facts.new, OUTER)].each do |before|
+      Nesting.values.each do |nesting|
+        shared = nesting.shares_transaction?
+        mark = RULES.can_mark_block?(shared, true) || @fault.mark_joined_block?
+        opened = record_move(before.copy_with(outer_was_marked: shared && mark))
+        list_of_saves = [opened, save_file(opened, INNER)]
+        if nesting.other_database? && before.complete.zero?
+          inner_first = list_of_saves.last
+          outer_first = save_file(opened, OUTER)
+          list_of_saves << outer_first
+          list_of_saves << save_file(inner_first, OUTER)
+          list_of_saves << save_file(outer_first, INNER)
+        end
+        list_of_saves.each do |saved|
+          each_exit(!shared) { |exit, answer| end_inner(saved, nesting, exit, answer) }
+        end
+      end
+    end
+  end
+end
+
+describe WalkNestedTransactions do
+  it "keeps stored files, transaction ownership and rollback drafts in every order" do
+    start = Time.instant
+    walk = WalkNestedTransactions.new
+    walk.walk_paths
+    seconds = (Time.instant - start).total_seconds
+    STDOUT.puts "\nNested: #{walk.states} states, #{walk.moves} moves, #{walk.paths} paths in #{seconds} seconds"
+    walk.list_of_violations.should be_empty
+    # Each shared level has 6 save orders × 4 exits × 10 outer endings,
+    # plus 4 propagated raises. Independent levels have 10 exits including
+    # 7 errors. The other database adds 3 orders with an outer save inside.
+    walk.paths.should eq(2_065_u16)
+  end
+
+  {
+    WalkNestedTransactions::Fault::ReadStackAfterReturn  => [WalkNestedTransactions::UNCHANGED, WalkNestedTransactions::EXISTS],
+    WalkNestedTransactions::Fault::MarkJoinedBlock       => [WalkNestedTransactions::UNCHANGED, WalkNestedTransactions::EXISTS],
+    WalkNestedTransactions::Fault::DeleteAfterLostAnswer => [WalkNestedTransactions::EXISTS],
+    WalkNestedTransactions::Fault::KeepAfterRollback     => [WalkNestedTransactions::UNDONE],
+    WalkNestedTransactions::Fault::DropDraft             => [WalkNestedTransactions::UNDONE],
+  }.each do |fault, rules|
+    it "names the rules broken by #{fault}" do
+      walk = WalkNestedTransactions.new(fault)
+      walk.walk_paths
+      STDOUT.puts "\n#{fault}: #{walk.list_of_violations.join(" ")}"
+      walk.list_of_violations.should eq(rules.to_set)
     end
   end
 end
