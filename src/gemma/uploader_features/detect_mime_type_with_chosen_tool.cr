@@ -12,9 +12,8 @@ module Gemma
     # - `MimeTypeTool::ContentTypeDeclaredByClient`: the client's declared `Content-Type`.
     #
     # `FilenameExtension` and `ContentTypeDeclaredByClient` are the client's claims, so they are used only
-    # when the sniffer cannot identify the bytes, and never for a type a
-    # browser runs (HTML, XHTML, XML, SVG, JavaScript): such a claim gives
-    # `application/octet-stream`.
+    # when the sniffer cannot identify the bytes. Claims outside the allowed
+    # media and document types become `application/octet-stream`.
     #
     # Include the module and choose the analyzer by overriding
     # `.tool_used_to_detect_mime_type`:
@@ -103,26 +102,14 @@ module Gemma
           media_type_without_parameters = Gemma.media_type_without_parameters(claim)
           return unless media_type_without_parameters
 
-          FileTypeDetection::LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN.includes?(media_type_without_parameters) ? "application/octet-stream" : media_type_without_parameters
+          FileTypeDetection.keeps_claimed_type?(media_type_without_parameters) ? media_type_without_parameters : "application/octet-stream"
         end
 
         private def extract_with_file(first_bytes_of_file : Bytes) : String?
           # file(1) answers "application/x-empty" for no bytes.
           return if first_bytes_of_file.empty?
 
-          stdout = IO::Memory.new
-          stderr = IO::Memory.new
-          status = begin
-            Process.run("file", args: ["--mime-type", "--brief", "-"], output: stdout, error: stderr, input: IO::Memory.new(first_bytes_of_file, writable: false))
-          rescue error : ::File::NotFoundError
-            raise FileAnalysisCommandNotInstalledError.new("the file command-line tool is not installed", cause: error)
-          end
-
-          unless status.success?
-            raise FileAnalysisFailedError.new("file command failed: #{stderr}")
-          end
-
-          stdout.to_s.strip.presence
+          RunFileAnalysisCommand.new("file", ["--mime-type", "--brief", "-"], first_bytes_of_file).perform.presence
         end
       end
     end

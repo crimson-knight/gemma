@@ -3,6 +3,38 @@ require "./spec_helper"
 describe "attachment transaction boundaries" do
   before_each { reset_attachment_records }
 
+  {true, false}.each do |rollback|
+    it "saves after a competing save, reload and #{rollback ? "rollback" : "commit"}" do
+      book = saved_attachment_record
+      original = book.cover
+      pages = book.list_of_pages
+      other = AttachmentRecord.find!(book.id)
+      AttachmentRecord.transaction do
+        book.cover = fakeio("mine")
+        book.add_page(fakeio("mine"))
+        book.save!
+        other.reload
+        other.cover = fakeio("winner")
+        other.list_of_pages = [fakeio("winner")]
+        other.save!
+        book.reload
+        book.cover.should eq(other.cover)
+        book.list_of_pages.should eq(other.list_of_pages)
+        raise Grant::Transaction::Rollback.new if rollback
+      end
+      row = AttachmentRecord.find!(book.id)
+      book.cover.should eq(row.cover)
+      book.list_of_pages.should eq(row.list_of_pages)
+      book.cover.try(&.exists_in_storage?).should be_true
+      book.list_of_pages.all?(&.exists_in_storage?).should be_true
+      book.cover.should eq(original) if rollback
+      book.list_of_pages.should eq(pages) if rollback
+      reachable = ([other.cover] + other.list_of_pages).compact.select { |file| file.storage_name == "temporary" }
+      memory_storage("temporary").contents_by_storage_location.keys.sort!.should eq(reachable.map(&.storage_location).sort!)
+      book.save.should be_true
+    end
+  end
+
   it "keeps a duplicate retryable after two releases and an enclosing rollback" do
     source = saved_attachment_record
     original = memory_storage("permanent").contents_by_storage_location
@@ -79,5 +111,36 @@ describe "attachment transaction boundaries" do
     book.reload
     book.cover.try(&.open_for_reading(&.gets_to_end)).should eq("kept")
     memory_storage("temporary").contents_by_storage_location.should be_empty
+  end
+end
+
+class AttachmentInNamedStore < Grant::Base
+  connection record_walk
+  table attachment_records
+  column id : Int64, primary: true
+  include Gemma::Grant::ModelWithAttachedFiles
+  has_one_attached_file :cover, temporary_storage_name: "staging", permanent_storage_name: "archive"
+  has_many_attached_files :pages, temporary_storage_name: "staging", permanent_storage_name: "archive"
+end
+
+describe "named attachment stores" do
+  it "uses the selected stores for single files, lists and copies" do
+    reset_attachment_records
+    Gemma.settings.register_additional_storage_named("staging", Gemma::Storage::Memory.new)
+    Gemma.settings.register_additional_storage_named("archive", Gemma::Storage::Memory.new)
+    book = AttachmentInNamedStore.new
+    book.cover = fakeio("front")
+    book.add_page(fakeio("page"))
+    book.cover.try(&.storage_name).should eq("staging")
+    book.list_of_pages.first.storage_name.should eq("staging")
+    book.save!
+    book.reload
+    book.cover.try(&.storage_name).should eq("archive")
+    book.list_of_pages.first.storage_name.should eq("archive")
+    copy = book.dup
+    copy.cover.try(&.storage_name).should eq("staging")
+    copy.list_of_pages.first.storage_name.should eq("staging")
+    copy.save!
+    copy.cover.try(&.storage_name).should eq("archive")
   end
 end

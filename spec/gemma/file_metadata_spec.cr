@@ -52,6 +52,14 @@ describe Gemma::FileMetadata do
     invalid.height_in_pixels.should be_nil
   end
 
+  it "rejects negative signed sizes and dimensions by field" do
+    expect_raises(ArgumentError, "size_in_bytes must be nonnegative") { Gemma::FileMetadata.new(size_in_bytes: -1_i64) }
+    expect_raises(ArgumentError, "width_in_pixels must be nonnegative") { Gemma::FileMetadata.new(width_in_pixels: -1) }
+    expect_raises(ArgumentError, "height_in_pixels must be nonnegative") { Gemma::FileMetadata.new(height_in_pixels: -1) }
+    Gemma::FileMetadata.new(size_in_bytes: 0_i64, width_in_pixels: Int32::MAX, height_in_pixels: 0).dimensions_in_pixels.should eq({Int32::MAX.to_u32, 0_u32})
+    Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: UInt32::MAX, height_in_pixels: 0_u32).size_in_bytes.should eq(UInt64::MAX)
+  end
+
   it "loads a row with a string size" do
     Gemma::StoredFile.from_json(%({"id":"a","storage_key":"store","metadata":{"size":"50"}})).size_in_bytes.should eq(50_i64)
   end

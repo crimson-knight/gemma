@@ -93,7 +93,7 @@ See [Grant setup](GRANT_INTEGRATION.md) for the migration and storage settings.
 
 1. **Attachment Macros**: `has_one_attached_file` and `has_many_attached_files`
 2. **Validation System**: File size, content type, dimensions, presence
-3. **Automatic Cleanup**: Old files deleted when replaced
+3. **Automatic Cleanup**: Replaced files retire after the outermost commit
 4. **JSON Storage**: The file's JSON in a TEXT column the macro declares
 
 Example usage:
@@ -109,9 +109,9 @@ class User < Grant::Base
 end
 ```
 
-Assignment caches; `before_save` promotes and writes the column; replaced
-and cached files are deleted in `after_save_commit`; a rollback deletes the
-promoted file. Validators are `validates_attached_file_*_of` Grant rules.
+Assignment caches the upload. The `around_save` callback promotes it and writes
+the column. The outermost commit retires replaced files and owned drafts.
+Rollback deletes the promoted file. Validators are `validates_attached_file_*_of` Grant rules.
 
 ## Common Tasks and Solutions
 
@@ -247,9 +247,9 @@ crystal-alpha run examples/grant_with_validations.cr
 
 ## Performance Considerations
 
-- Use `move: true` when promoting files to avoid copying
+- Allow space for both copies until the outer transaction commits.
 - Memory storage is fastest for testing
-- S3 storage supports direct uploads for large files
+- S3 stages uploads in a temporary file while computing the payload hash
 - File operations are IO-bound, consider background jobs for large uploads
 
 ## Security Best Practices

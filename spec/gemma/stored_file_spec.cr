@@ -125,10 +125,10 @@ describe Gemma::StoredFile do
       uploaded_file = uploader.upload_file(fakeio)
       yielded_io = nil
 
-      expect_raises(Exception, "error occurred") do
+      expect_raises(IO::Error, "error occurred") do
         uploaded_file.open_for_reading do |io|
           yielded_io = io
-          raise "error occurred"
+          raise IO::Error.new("error occurred")
         end
       end
 
@@ -175,7 +175,7 @@ describe Gemma::StoredFile do
       missing = Gemma::StoredFile.new("missing", "permanent")
       before = Dir.children(Dir.tempdir).count(&.starts_with?("gemma"))
 
-      expect_raises(Gemma::FileNotFoundInStorageError) { missing.download_to_temporary_file }
+      expect_raises(Gemma::FileNotFoundInStorageError, %(file "missing" not found on storage)) { missing.download_to_temporary_file }
 
       Dir.children(Dir.tempdir).count(&.starts_with?("gemma")).should eq(before)
     end

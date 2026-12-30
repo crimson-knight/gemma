@@ -5,7 +5,7 @@ module Gemma
 
   # Raised when a file is not a valid IO.
   class InvalidFileContentsError < Error
-    def initialize(io, list_of_missing_methods)
+    def initialize(io : T, list_of_missing_methods : U) forall T, U
       super "#{io.inspect} is not a valid IO object (it doesn't respond to #{list_of_missing_methods.map { |method_name, _| "##{method_name}" }.join(", ")})"
     end
   end

@@ -1,6 +1,6 @@
 require "../../spec_helper"
 
-private def file_system_storage(root : String, subdirectory : String? = nil, file_permissions : Int32 = Gemma::Storage::FileSystem::DEFAULT_FILE_PERMISSIONS, directory_permissions : Int32 = Gemma::Storage::FileSystem::DEFAULT_DIRECTORY_PERMISSIONS) : Gemma::Storage::FileSystem
+private def file_system_storage(root : String, subdirectory : String? = nil, file_permissions : UInt16 = Gemma::Storage::FileSystem::DEFAULT_FILE_PERMISSIONS, directory_permissions : UInt16 = Gemma::Storage::FileSystem::DEFAULT_DIRECTORY_PERMISSIONS) : Gemma::Storage::FileSystem
   Gemma::Storage::FileSystem.new(
     directory: root,
     subdirectory: subdirectory,
@@ -20,6 +20,28 @@ private def with_root(&)
 end
 
 describe Gemma::Storage::FileSystem do
+  it "keeps the original directory and normalizes the host separator" do
+    with_root do |root|
+      Dir.mkdir_p(root)
+      storage = Dir.cd(root) { file_system_storage("images", subdirectory: "items") }
+      storage.absolute_storage_directory.should eq(File.join(File.realpath(root), "images", "items"))
+      storage.url_of_file_at("one", host: "https://example.com///").should eq("https://example.com/items/one")
+      storage.url_of_file_at("one", host: "https://example.com").should eq("https://example.com/items/one")
+    end
+  end
+
+  it "prunes expired folders only when configured" do
+    with_root do |root|
+      {false, true}.each do |prune|
+        storage = Gemma::Storage::FileSystem.new(root, delete_empty_directories: prune)
+        storage.write_file(fakeio("old"), "folder/deep/old")
+        storage.delete_files_modified_before(Time.utc + 1.second).should eq(1_u64)
+        Dir.exists?(File.join(root, "folder")).should eq(!prune)
+        Dir.exists?(root).should be_true
+      end
+    end
+  end
+
   describe "#initialize" do
     context "without a prefix" do
       it "expands the directory" do
@@ -50,8 +72,8 @@ describe Gemma::Storage::FileSystem do
 
       it "refuses a prefix that climbs out with .." do
         with_root do |root|
-          expect_raises(ArgumentError, /without `\.\.`/) { file_system_storage(root, subdirectory: "../elsewhere") }
-          expect_raises(ArgumentError) { file_system_storage(root, subdirectory: "cache/../../elsewhere") }
+          expect_raises(ArgumentError, %(FileSystem subdirectory "../elsewhere" must be a relative path without `..`)) { file_system_storage(root, subdirectory: "../elsewhere") }
+          expect_raises(ArgumentError, %(FileSystem subdirectory "cache/../../elsewhere" must be a relative path without `..`)) { file_system_storage(root, subdirectory: "cache/../../elsewhere") }
         end
       end
 
@@ -63,7 +85,7 @@ describe Gemma::Storage::FileSystem do
           begin
             File.symlink(outside, File.join(root, "linked"))
 
-            expect_raises(ArgumentError) { file_system_storage(root, subdirectory: "linked/nested") }
+            expect_raises(ArgumentError, %(FileSystem subdirectory "linked/nested" resolves outside #{root.inspect} through a symlink)) { file_system_storage(root, subdirectory: "linked/nested") }
             Dir.exists?(File.join(outside, "nested")).should be_false
           ensure
             FileUtils.rm_rf(outside)
@@ -80,7 +102,7 @@ describe Gemma::Storage::FileSystem do
             FileUtils.rm_rf(storage.absolute_storage_directory)
             File.symlink(outside, storage.absolute_storage_directory)
 
-            expect_raises(Gemma::InvalidStorageLocationError) { storage.write_file(fakeio("pwn"), "planted.txt") }
+            expect_raises(Gemma::InvalidStorageLocationError, %(location "planted.txt": the storage subdirectory leads outside #{root.inspect} through a symlink)) { storage.write_file(fakeio("pwn"), "planted.txt") }
             File.exists?(File.join(outside, "planted.txt")).should be_false
           ensure
             FileUtils.rm_rf(outside)
@@ -96,7 +118,7 @@ describe Gemma::Storage::FileSystem do
           begin
             File.symlink(outside, File.join(root, "linked"))
 
-            expect_raises(ArgumentError, /through a symlink/) { file_system_storage(root, subdirectory: "linked") }
+            expect_raises(ArgumentError, %(FileSystem subdirectory "linked" resolves outside #{root.inspect} through a symlink)) { file_system_storage(root, subdirectory: "linked") }
           ensure
             FileUtils.rm_rf(outside)
           end
@@ -132,7 +154,12 @@ describe Gemma::Storage::FileSystem do
         storage = file_system_storage(root)
         storage.write_file(FakeIO.new("A" * 20_000), "foo.jpg")
 
-        storage.open_file_for_reading("foo.jpg").size.should eq(20_000)
+        input = storage.open_file_for_reading("foo.jpg")
+        begin
+          input.size.should eq(20_000)
+        ensure
+          input.close
+        end
       end
     end
 
@@ -170,7 +197,7 @@ describe Gemma::Storage::FileSystem do
       with_root do |root|
         storage = file_system_storage(root, subdirectory: "store")
 
-        expect_raises(Gemma::InvalidStorageLocationError) { storage.write_file(fakeio("pwn"), "../escaped.txt") }
+        expect_raises(Gemma::InvalidStorageLocationError, %(location "../escaped.txt" resolves outside the storage directory)) { storage.write_file(fakeio("pwn"), "../escaped.txt") }
         File.exists?(File.join(root, "escaped.txt")).should be_false
       end
     end
@@ -182,19 +209,24 @@ describe Gemma::Storage::FileSystem do
         storage = file_system_storage(root)
         storage.write_file(fakeio("content"), "foo.txt")
 
-        storage.open_file_for_reading("foo.txt").gets_to_end.should eq("content")
+        input = storage.open_file_for_reading("foo.txt")
+        begin
+          input.gets_to_end.should eq("content")
+        ensure
+          input.close
+        end
       end
     end
 
     it "raises Gemma::FileNotFoundInStorageError for a missing file" do
       with_root do |root|
-        expect_raises(Gemma::FileNotFoundInStorageError) { file_system_storage(root).open_file_for_reading("missing.txt") }
+        expect_raises(Gemma::FileNotFoundInStorageError, %(file "missing.txt" not found on storage)) { file_system_storage(root).open_file_for_reading("missing.txt") }
       end
     end
 
     it "refuses an id that climbs out of the directory" do
       with_root do |root|
-        expect_raises(Gemma::InvalidStorageLocationError) { file_system_storage(root).open_file_for_reading("../../../../etc/hosts") }
+        expect_raises(Gemma::InvalidStorageLocationError, %(location "../../../../etc/hosts" resolves outside the storage directory)) { file_system_storage(root).open_file_for_reading("../../../../etc/hosts") }
       end
     end
   end
@@ -262,9 +294,9 @@ describe Gemma::Storage::FileSystem do
           storage = file_system_storage(root, subdirectory: "cache")
           File.symlink(outside, File.join(storage.absolute_storage_directory, "link"))
 
-          expect_raises(Gemma::InvalidStorageLocationError) { storage.open_file_for_reading("link/secret.txt") }
-          expect_raises(Gemma::InvalidStorageLocationError) { storage.write_file(fakeio("pwn"), "link/planted.txt") }
-          expect_raises(Gemma::InvalidStorageLocationError) { storage.delete_file_at("link/secret.txt") }
+          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/secret.txt" leads outside the storage directory through a symlink)) { storage.open_file_for_reading("link/secret.txt") }
+          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/planted.txt" leads outside the storage directory through a symlink)) { storage.write_file(fakeio("pwn"), "link/planted.txt") }
+          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/secret.txt" leads outside the storage directory through a symlink)) { storage.delete_file_at("link/secret.txt") }
           File.exists?(File.join(outside, "planted.txt")).should be_false
           File.exists?(File.join(outside, "secret.txt")).should be_true
         ensure
@@ -278,7 +310,7 @@ describe Gemma::Storage::FileSystem do
         storage = file_system_storage(root)
         File.symlink("/etc/hosts", File.join(storage.absolute_storage_directory, "hosts"))
 
-        expect_raises(Gemma::InvalidStorageLocationError) { storage.open_file_for_reading("hosts") }
+        expect_raises(Gemma::InvalidStorageLocationError, %(location "hosts" leads outside the storage directory through a symlink)) { storage.open_file_for_reading("hosts") }
       end
     end
 
@@ -291,7 +323,12 @@ describe Gemma::Storage::FileSystem do
     {"../outside.txt", "a/../../outside.txt", "/etc/hosts", "", ".", "a/\0b"}.each do |escaping_id|
       it "raises Gemma::InvalidStorageLocationError for #{escaping_id.inspect}" do
         with_root do |root|
-          expect_raises(Gemma::InvalidStorageLocationError) { file_system_storage(root).absolute_path_of_file_at(escaping_id) }
+          message = if escaping_id.empty? || escaping_id.starts_with?('/') || escaping_id.includes?('\0')
+                      "location #{escaping_id.inspect} is not a relative path"
+                    else
+                      "location #{escaping_id.inspect} resolves outside the storage directory"
+                    end
+          expect_raises(Gemma::InvalidStorageLocationError, message) { file_system_storage(root).absolute_path_of_file_at(escaping_id) }
         end
       end
     end

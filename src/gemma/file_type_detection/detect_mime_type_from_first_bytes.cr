@@ -1,8 +1,23 @@
 module Gemma
   module FileTypeDetection
-    # MIME types a browser runs as active content when it opens them: HTML,
+    # Legacy examples of active media types for callers of the old constant: HTML,
     # XHTML, XML, SVG and JavaScript.
     LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN = {"text/html", "application/xhtml+xml", "text/xml", "application/xml", "image/svg+xml", "text/javascript", "application/javascript", "application/ecmascript"}
+
+    # Allows a client claim only when the bytes have no recognized type.
+    def self.keeps_claimed_type?(media_type : String) : Bool
+      case media_type
+      when "application/pdf", "application/zip", "application/json", "text/plain", "text/csv",
+           "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
+           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+           "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        true
+      else
+        media_type.matches?(/\A(?:image|audio|video|font)\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\z/) &&
+          !media_type.includes?("xml") && !media_type.includes?("svg")
+      end
+    end
 
     # Detects a file's MIME type from its first bytes ("magic numbers"),
     # without any external command. It recognizes the types apps accept
@@ -155,10 +170,8 @@ module Gemma
         return if sample.any? { |byte| byte < 0x20 && !{0x09_u8, 0x0A_u8, 0x0C_u8, 0x0D_u8}.includes?(byte) }
         return if sample.includes?(0x7F_u8)
 
-        text = String.new(sample)
-        if text.valid_encoding? || String.new(sample[0, trimmed_utf8_length(sample)]).valid_encoding?
-          "text/plain"
-        end
+        complete = trimmed_utf8_length(sample)
+        "text/plain" if complete > 0 && String.new(sample[0, complete]).valid_encoding?
       end
 
       # The length of *bytes* without a trailing, incomplete UTF-8 sequence.
@@ -195,7 +208,7 @@ module Gemma
       private def self.svg?(bytes : Bytes) : Bool
         head = String.new(bytes).scrub.lstrip("﻿").lstrip
         return false unless head.starts_with?('<')
-        head.matches?(/\A(?:(?:<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)\s*)*<(?:[\w.-]+:)?svg(?:[\s>\/])/mi)
+        head.matches?(/\A(?:(?:<\?.*?\?>|<!--.*?-->|<!DOCTYPE(?:[^>"'\[]|"[^"]*"|'[^']*')*(?:\[(?:[^\]"']|"[^"]*"|'[^']*')*\]\s*)?>)\s*)*<(?:[\w.-]+:)?svg(?:[\s>\/])/mi)
       end
 
       # An MPEG audio frame header without an ID3 tag: 11 sync bits, then a
@@ -207,7 +220,7 @@ module Gemma
         version_bits = (bytes[1] >> 3) & 0x03
         layer_bits = (bytes[1] >> 1) & 0x03
         bitrate_index = bytes[2] >> 4
-        version_bits != 0x01 && layer_bits == 0x01 && bitrate_index != 0x0F && bitrate_index != 0x00
+        (bytes[2] & 0x0C) != 0x0C && version_bits != 0x01 && layer_bits == 0x01 && bitrate_index != 0x0F && bitrate_index != 0x00
       end
 
       private def self.starts_with?(bytes : Bytes, offset : Int32, expected : Bytes) : Bool

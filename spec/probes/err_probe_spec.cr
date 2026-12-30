@@ -27,7 +27,7 @@ describe "err probe" do
     root = temporary_root
     begin
       storage = Gemma::Storage::FileSystem.new(root)
-      error = expect_raises(Gemma::FileNotFoundInStorageError) { storage.open_file_for_reading("missing") }
+      error = expect_raises(Gemma::FileNotFoundInStorageError, %(file "missing" not found on storage)) { storage.open_file_for_reading("missing") }
       error.cause.should be_a(File::NotFoundError)
     ensure
       FileUtils.rm_rf(root)
@@ -36,7 +36,7 @@ describe "err probe" do
 
   it "raises Gemma::FileAnalysisCommandNotInstalledError when an analyzer's command is not installed" do
     without_executables do
-      error = expect_raises(Gemma::FileAnalysisCommandNotInstalledError) do
+      error = expect_raises(Gemma::FileAnalysisCommandNotInstalledError, "file command is not installed") do
         ErrProbeFileCommandUploader.detect_mime_type_of(fakeio("text"))
       end
       error.cause.should be_a(File::NotFoundError)

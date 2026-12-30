@@ -62,7 +62,27 @@ module Gemma
 
       # Rebuilds the attachment baselines only after Grant finds the row.
       def reload : self
+        # A second handle can reload an intermediate save before writing its
+        # own version. Restore its pre-reload columns along with Grant's saves.
+        restore_record = __transaction_rollback_action if ::Grant::Transaction.current_state?
         super
+        if restore_record
+          undo_reload = Proc(Nil).new do
+            restore_record.call
+            {% for field in @type.instance_vars %}
+              {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+                if current = @{{ field.name }}
+                  unless current.matches_column?({{ attachment[:column].id }})
+                    current.discard_drafts
+                    @{{ field.name }} = nil
+                  end
+                end
+              {% end %}
+            {% end %}
+          end
+          ::Grant::Transaction.enlist_record_rollback_action(undo_reload)
+          ProtectAttachedFiles.keep_undo_until_commit(undo_reload, Proc(Nil).new { })
+        end
         {% for field in @type.instance_vars %}
           {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
             {% attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
@@ -108,7 +128,7 @@ module Gemma
             end
           {% end %}
         {% end %}
-        abort!(ProtectAttachedFiles::CONFLICT) if conflict
+        abort!(nil) if conflict
 
         list_of_undo_actions = [] of Proc(Nil)
         restore_record = __transaction_rollback_action
@@ -121,7 +141,7 @@ module Gemma
         if around_halted?
           list_of_undo_actions.reverse_each(&.call)
         else
-          ProtectAttachedFiles.keep_undo_until_commit(restore_record, -> { list_of_undo_actions.reverse_each(&.call); nil })
+          ProtectAttachedFiles.keep_undo_until_commit(restore_record, Proc(Nil).new { list_of_undo_actions.reverse_each(&.call) })
         end
       rescue error
         list_of_undo_actions.try(&.reverse_each(&.call))
@@ -164,7 +184,7 @@ module Gemma
         end
       end
 
-      macro has_one_attached_file(attachment_name, uploaded_with = Gemma::Uploader)
+      macro has_one_attached_file(attachment_name, uploaded_with = Gemma::Uploader, temporary_storage_name = "temporary", permanent_storage_name = "permanent")
         {% state = "_#{attachment_name.id}_attachment".id %}
         {% column = "#{attachment_name.id}_data".id %}
 
@@ -178,13 +198,13 @@ module Gemma
         # A loaded record trusts its row; a new record starts empty, so a
         # value set on the column directly is refused at save.
         protected def {{ state }} : Gemma::Grant::TrackedAttachedFile
-          @{{ state }} ||= Gemma::Grant::TrackedAttachedFile.new({{ uploaded_with }}::FileAttachment.new, new_record? ? nil : {{ column }})
+          @{{ state }} ||= Gemma::Grant::TrackedAttachedFile.new({{ uploaded_with }}::FileAttachment.new(temporary_storage_name: {{ temporary_storage_name }}, permanent_storage_name: {{ permanent_storage_name }}), new_record? ? nil : {{ column }})
         end
 
         # Caches *value* as the new {{ attachment_name.id }}: an `IO`, a multipart part
         # (`Amber::Router::File`), a `Gemma::TemporaryFileReference` from a
         # re-rendered form, or nil to remove it. Stored on `save`.
-        def {{ attachment_name.id }}=(value) : Nil
+        def {{ attachment_name.id }}=(value : Input) : Nil forall Input
           {{ state }}.attach_form_value(value)
         end
 
@@ -205,7 +225,7 @@ module Gemma
         end
 
         # :nodoc:
-        def _gemma_files_for_{{ attachment_name.id }}
+        def _gemma_files_for_{{ attachment_name.id }} : Gemma::StoredFile?
           {{ attachment_name.id }}
         end
 
@@ -223,7 +243,12 @@ module Gemma
           self.{{ column }} = attachment.snapshot(entry.written)
           list_of_undo_actions << Proc(Nil).new do
             restored = attachment.restore_state_after_rollback(entry)
-            @{{ column }} = restored if attachment.same?(@{{ state }})
+            if attachment.same?(@{{ state }})
+              @{{ column }} = restored
+            else
+              # A reload displaced this tracker. Its restored drafts are unreachable.
+              attachment.discard_drafts
+            end
           end
           ::Grant::Transaction.after_all_transactions_commit do
             attachment.delete_replaced_files_after_commit unless entry.was_rolled_back?
@@ -233,7 +258,7 @@ module Gemma
 
       # *name_of_one_file* names the single-file helpers (`add_<name_of_one_file>`,
       # `remove_<name_of_one_file>`); by default it is *attachment_name* without a trailing "s".
-      macro has_many_attached_files(attachment_name, uploaded_with = Gemma::Uploader, name_of_one_file = nil)
+      macro has_many_attached_files(attachment_name, uploaded_with = Gemma::Uploader, name_of_one_file = nil, temporary_storage_name = "temporary", permanent_storage_name = "permanent")
         {% state = "_#{attachment_name.id}_attachments".id %}
         {% column = "#{attachment_name.id}_data".id %}
         {% name_of_one_file = (name_of_one_file || attachment_name.id.stringify.gsub(/s$/, "")).id %}
@@ -246,12 +271,12 @@ module Gemma
         @{{ state }} : Gemma::Grant::TrackedListOfAttachedFiles?
 
         protected def {{ state }} : Gemma::Grant::TrackedListOfAttachedFiles
-          @{{ state }} ||= Gemma::Grant::TrackedListOfAttachedFiles.new(Proc(Gemma::FileAttachment).new { {{ uploaded_with }}::FileAttachment.new }, new_record? ? nil : {{ column }})
+          @{{ state }} ||= Gemma::Grant::TrackedListOfAttachedFiles.new(Proc(Gemma::FileAttachment).new { {{ uploaded_with }}::FileAttachment.new(temporary_storage_name: {{ temporary_storage_name }}, permanent_storage_name: {{ permanent_storage_name }}) }, new_record? ? nil : {{ column }})
         end
 
         # Replaces every {{ attachment_name.id }} with *list_of_files* (uploads or cached
         # references). The old files are deleted after the save commits.
-        def list_of_{{ attachment_name.id }}=(list_of_files : Array) : Nil
+        def list_of_{{ attachment_name.id }}=(list_of_files : Array(Input)) : Nil forall Input
           {{ state }}.replace_all_files_with(list_of_files)
         end
 
@@ -260,7 +285,7 @@ module Gemma
         end
 
         # Caches *value* and adds it to the list. Stored on `save`.
-        def add_{{ name_of_one_file }}(file) : Nil
+        def add_{{ name_of_one_file }}(file : Input) : Nil forall Input
           {{ state }}.add_file(file)
         end
 
@@ -280,7 +305,7 @@ module Gemma
         end
 
         # :nodoc:
-        def _gemma_files_for_{{ attachment_name.id }}
+        def _gemma_files_for_{{ attachment_name.id }} : Array(Gemma::StoredFile)
           list_of_{{ attachment_name.id }}
         end
 
@@ -298,7 +323,12 @@ module Gemma
           self.{{ column }} = attachment.snapshot(entry.written)
           list_of_undo_actions << Proc(Nil).new do
             restored = attachment.restore_state_after_rollback(entry)
-            @{{ column }} = restored if attachment.same?(@{{ state }})
+            if attachment.same?(@{{ state }})
+              @{{ column }} = restored
+            else
+              # A reload displaced this tracker. Its restored drafts are unreachable.
+              attachment.discard_drafts
+            end
           end
           ::Grant::Transaction.after_all_transactions_commit do
             attachment.delete_replaced_files_after_commit unless entry.was_rolled_back?

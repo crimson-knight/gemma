@@ -16,12 +16,12 @@ module Gemma
     class FileSystem < Storage::Base
       getter directory : String
       getter subdirectory : String?
-      getter file_permissions : Int32
-      getter directory_permissions : Int32
+      getter file_permissions : UInt16
+      getter directory_permissions : UInt16
       getter? delete_empty_directories : Bool
 
-      DEFAULT_FILE_PERMISSIONS      = 0o644
-      DEFAULT_DIRECTORY_PERMISSIONS = 0o755
+      DEFAULT_FILE_PERMISSIONS      = 0o644_u16
+      DEFAULT_DIRECTORY_PERMISSIONS = 0o755_u16
 
       # Initializes a storage for uploading to the filesystem.
       #
@@ -36,16 +36,18 @@ module Gemma
       # Raises `ArgumentError` when *subdirectory* is not a plain relative path
       # (it holds `..`, a NUL byte, or is absolute after its leading `/`)
       # or when it resolves, through a symlink, outside *directory*.
-      def initialize(@directory : String, @subdirectory : String? = nil, @delete_empty_directories : Bool = true, @file_permissions : Int32 = DEFAULT_FILE_PERMISSIONS, @directory_permissions : Int32 = DEFAULT_DIRECTORY_PERMISSIONS)
+      def initialize(@directory : String, @subdirectory : String? = nil, @delete_empty_directories : Bool = true, @file_permissions : UInt16 = DEFAULT_FILE_PERMISSIONS, @directory_permissions : UInt16 = DEFAULT_DIRECTORY_PERMISSIONS)
+        @absolute_directory = File.expand_path(directory)
+        @absolute_storage_directory = File.expand_path(relative_subdirectory || ".", @absolute_directory)
         validate_subdirectory
         unless Dir.exists?(absolute_storage_directory)
-          Dir.mkdir_p(File.expand_path(directory), mode: directory_permissions)
+          Dir.mkdir_p(@absolute_directory, mode: directory_permissions.to_i32)
           # Check the part of the subdirectory that exists before creating the
           # rest, so a symlink there never gets a directory made through it.
           unless does_subdirectory_stay_inside_directory?
             raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} resolves outside #{directory.inspect} through a symlink")
           end
-          Dir.mkdir_p(absolute_storage_directory, mode: directory_permissions)
+          Dir.mkdir_p(absolute_storage_directory, mode: directory_permissions.to_i32)
         end
         unless does_subdirectory_stay_inside_directory?
           raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} resolves outside #{directory.inspect} through a symlink")
@@ -54,13 +56,7 @@ module Gemma
 
       # The absolute directory files are stored in: *directory* plus
       # *subdirectory*.
-      def absolute_storage_directory : String
-        if subdirectory = relative_subdirectory
-          File.expand_path(File.join(directory, subdirectory))
-        else
-          File.expand_path(directory)
-        end
-      end
+      getter absolute_storage_directory : String
 
       # Counts regular files removed without following links.
       def delete_files_modified_before(cutoff : Time) : UInt64
@@ -76,6 +72,7 @@ module Gemma
           next unless info = File.info?(path, follow_symlinks: false)
           if info.directory?
             count += remove_expired_files(path, cutoff)
+            remove_empty_directory(path) if delete_empty_directories?
           elsif info.file? && info.modification_time < cutoff && File.delete?(path)
             count += 1
           end
@@ -105,7 +102,7 @@ module Gemma
         3.times do |attempt|
           destination = prepare_path_for_write(storage_location)
           staging = "#{destination}.#{Random::Secure.hex(8)}.gemma-upload"
-          return {destination, File.open(staging, "wb", perm: file_permissions)}
+          return {destination, File.open(staging, "wb", perm: file_permissions.to_i32)}
         rescue error : File::NotFoundError | InvalidStorageLocationError
           raise error unless error.is_a?(File::NotFoundError) || error.cause.is_a?(File::NotFoundError)
           raise error if attempt == 2
@@ -159,7 +156,7 @@ module Gemma
         subdirectory = relative_subdirectory
         url_path = subdirectory ? Path["/"] / subdirectory / file_path.relative_to(absolute_storage_directory) : file_path
         encoded_path = url_path.parts.map_with_index { |part, index| index == 0 && part == "/" ? "" : URI.encode_path_segment(part) }.join('/')
-        host ? host + encoded_path : encoded_path
+        host ? host.rstrip('/') + encoded_path : encoded_path
       end
 
       # Deletes the file, and by default the directories it leaves empty.
@@ -195,21 +192,24 @@ module Gemma
         # file's own directory upward.
         Path[file_path].parents.reverse_each do |directory_path|
           break unless directory_path.parents.includes?(root)
-          begin
-            break unless Dir.empty?(directory_path)
-            Dir.delete(directory_path)
-          rescue error : File::Error
-            # Another writer can remove the folder or fill it between calls.
-            break unless Dir.exists?(directory_path) && Dir.empty?(directory_path)
-            raise error
-          end
+          break unless remove_empty_directory(directory_path.to_s)
         end
+      end
+
+      private def remove_empty_directory(path : String) : Bool
+        return false unless Dir.empty?(path)
+        Dir.delete(path)
+        true
+      rescue error : File::Error
+        # Another writer can remove the folder or fill it between calls.
+        raise error if Dir.exists?(path) && Dir.empty?(path)
+        false
       end
 
       # Returns the path for *storage_location* after creating its parent directories.
       private def prepare_path_for_write(storage_location : String) : String
         file_path = absolute_path_of_file_at(storage_location)
-        Dir.mkdir_p(Path[file_path].dirname, mode: directory_permissions)
+        Dir.mkdir_p(Path[file_path].dirname, mode: directory_permissions.to_i32)
         file_path
       end
 
@@ -230,7 +230,7 @@ module Gemma
       private def does_subdirectory_stay_inside_directory? : Bool
         return true unless relative_subdirectory
 
-        real_directory = Path[File.realpath(File.expand_path(directory))]
+        real_directory = Path[File.realpath(@absolute_directory)]
         existing = Path[absolute_storage_directory]
         until File.exists?(existing) || File.symlink?(existing)
           existing = existing.parent

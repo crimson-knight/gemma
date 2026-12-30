@@ -53,8 +53,8 @@ declaration.
 
 ```crystal
 class AvatarUploader < Gemma::Uploader
-  def maximum_file_size_in_bytes : Int64?
-    5_000_000_i64
+  def maximum_file_size_in_bytes : UInt64?
+    5_000_000_u64
   end
 
   def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
@@ -73,7 +73,7 @@ Include `Gemma::Grant::AttachedFileValidationRules` alongside
 
 ```crystal
 validates_attached_file_presence_of :avatar
-validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000
+validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000_u64
 validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/png", "image/jpeg"]
 validates_attached_file_dimensions_of :avatar, width_in_pixels: 100..2000, height_in_pixels: 100..2000
 validates_attached_file_count_of :documents, maximum_number_of_files: 10
@@ -119,7 +119,7 @@ and Gemma refuses them on save.
 
 ## Editing a saved attachment
 
-An empty file field or a blank string keeps the current avatar. Use
+A blank string or a nameless, zero-byte field keeps the file. A nameless part with bytes uploads normally. Use
 `user.remove_avatar` to clear it. A new upload replaces an earlier draft
 immediately. A temporary reference from a form stays available until cleanup.
 
@@ -127,14 +127,14 @@ If two people edit the same avatar or list, the second stale `save` returns
 `false` before promotion. Read the message “was changed by someone else; reload and try again”
 on the field in `user.errors`. The earlier save and the pending upload survive.
 Let the user choose what to keep. Calling `reload` discards pending changes.
-A rollback or halted save keeps the draft so you can retry.
+A rollback or halted save keeps the draft so you can retry. After a reload takes another writer’s version, rollback restores the original attachment and releases the displaced draft.
 
 Use `dup` for a separate row. Gemma copies the bytes into temporary storage
 and promotes them to separate permanent locations on save. Use `clone` for
 an independent draft with the same row ID. Both operations can read or write
 storage. A duplicate does not need the original row to survive until its first save.
 
-At app start and daily, run `Gemma.delete_files_older_than(2.days)` for
+At app start and daily, run `Gemma.delete_temporary_files_older_than(2.days)` for
 Memory or FileSystem. Choose a window longer than the longest edit session.
 The returned count includes only files strictly older than the window.
 Symbolic links stay untouched. Other adapters raise an error naming the
@@ -142,6 +142,13 @@ storage unless they implement cleanup. Use a lifecycle rule for S3.
 
 S3 shows only recognized PNG, JPEG, GIF and WebP inline. Other content,
 including PDF and SVG, downloads as `application/octet-stream`.
+
+Use instance `destroy` or `delete` for attachment cleanup. Class-level
+`Model.delete(id)`, `delete_all`, `clear` and direct writes with `update_column`
+bypass cleanup. Plan separate file removal when using these operations.
+
+Both attachment macros accept `temporary_storage_name:` and
+`permanent_storage_name:` for adapters registered in Gemma settings.
 
 ## Diagnose a failed save
 

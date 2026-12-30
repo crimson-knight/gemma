@@ -8,7 +8,7 @@ SQLite engine included in Grant 0.32.6.
 dependencies:
   gemma:
     github: crimson-knight/gemma
-    commit: fc63bfa2528f16176c9af01a566121771595f7f2
+    tag: v0.8.0
   grant:
     github: crimson-knight/grant
     commit: 2d187a4f2e6a9daa7664a34aa90c6786dc3f46b2 # v0.32.6
@@ -99,13 +99,13 @@ saved.remove_document(saved.list_of_documents.first)
 saved.save!
 ```
 
-A blank upload keeps the avatar. Use `remove_avatar` to clear it. If a
+A blank string or a nameless, zero-byte field keeps the file. A nameless part with bytes uploads normally. Use `remove_avatar` to clear it. If a
 concurrent edit changed the same attachment, `save` returns `false` and
 `errors[:avatar]` says “was changed by someone else; reload and try again”.
 Reload discards the draft. Use `clone` for an independent draft of this row
 and `dup` for a new row with its own files.
 
-At app start and daily, call `Gemma.delete_files_older_than(2.days)` on
+At app start and daily, call `Gemma.delete_temporary_files_older_than(2.days)` on
 temporary Memory or FileSystem storage. Choose an age longer than a form
 can stay open. S3 serves only recognized PNG, JPEG, GIF and WebP inline.
 All other files download as `application/octet-stream`.

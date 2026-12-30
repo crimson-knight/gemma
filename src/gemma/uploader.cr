@@ -7,8 +7,8 @@ module Gemma
   # class AvatarUploader < Gemma::Uploader
   #   include Gemma::UploaderFeatures::RecordImageDimensions
   #
-  #   def maximum_file_size_in_bytes : (Int64 | UInt64)?
-  #     5_000_000_i64
+  #   def maximum_file_size_in_bytes : UInt64?
+  #     5_000_000_u64
   #   end
   # end
   #
@@ -16,7 +16,7 @@ module Gemma
   # ```
   class Uploader
     # Uploads *file_contents* to the storage named *storage_name*. See `#upload_file`.
-    def self.upload_to_storage_named(storage_name : String, file_contents, **options) : StoredFile
+    def self.upload_to_storage_named(storage_name : String, file_contents : Input, **options) : StoredFile forall Input
       new(storage_name).upload_file(file_contents, **options)
     end
 
@@ -51,12 +51,12 @@ module Gemma
     #
     # ```
     # class AvatarUploader < Gemma::Uploader
-    #   def maximum_file_size_in_bytes : (Int64 | UInt64)?
-    #     5_000_000_i64
+    #   def maximum_file_size_in_bytes : UInt64?
+    #     5_000_000_u64
     #   end
     # end
     # ```
-    def maximum_file_size_in_bytes : (Int64 | UInt64)?
+    def maximum_file_size_in_bytes : UInt64?
       nil
     end
 
@@ -71,7 +71,8 @@ module Gemma
     # - *original_filename*: the client's filename (otherwise read from the IO's
     #   `original_filename` or `path`); it is sanitized.
     # - *content_type_declared_by_client*: the client's `Content-Type`, recorded as
-    #   `custom_metadata["declared_content_type"]` and never used as the MIME type.
+    #   `custom_metadata["declared_content_type"]`. The opt-in declared-type tool
+    #   checks this claim only when the sniffer has no answer.
     # - *custom_metadata*: custom fields. Only `filename` and custom keys are taken;
     #   `size`, `mime_type`, `width` and `height` always come from the bytes.
     # - *storage_location*: where to store it; by default a random name with an
@@ -81,11 +82,11 @@ module Gemma
     # uploader.upload_file(file_contents)
     # uploader.upload_file(file_contents, original_filename: "photo.jpg", custom_metadata: {"album" => "trips"})
     # ```
-    def upload_file(file_contents : IO, *, storage_location : String? = nil, original_filename : String? = nil, content_type_declared_by_client : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
+    def upload_file(file_contents : IO, *, storage_location : String? = nil, original_filename : String? = nil, content_type_declared_by_client : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : UInt64? = size_limit_for_upload) : StoredFile
       upload_stream(file_contents, storage_location, original_filename || Gemma.original_filename_given_by_client(file_contents), content_type_declared_by_client, custom_metadata, maximum_file_size_in_bytes)
     end
 
-    private def upload_stream(file_contents : IO, storage_location : String?, original_filename_given_by_client : String?, content_type_declared_by_client : String?, custom_metadata : Hash(String, String)?, maximum_file_size_in_bytes : (Int64 | UInt64)?) : StoredFile
+    private def upload_stream(file_contents : IO, storage_location : String?, original_filename_given_by_client : String?, content_type_declared_by_client : String?, custom_metadata : Hash(String, String)?, maximum_file_size_in_bytes : UInt64?) : StoredFile
       body = SizeLimitedIO.new(file_contents, maximum_file_size_in_bytes)
       first_bytes_of_file = Gemma.read_first_bytes_of(body, NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
       client_metadata = FileMetadata.new(original_filename: Filename.remove_unsafe_characters_from(original_filename_given_by_client))
@@ -101,10 +102,12 @@ module Gemma
     # Copies *file_contents* (a file on another storage) to this uploader's
     # storage. Its bytes are analyzed again, as for any upload; only its
     # original filename and custom fields carry over.
-    def upload_file(file_contents : StoredFile, *, storage_location : String? = nil, maximum_file_size_in_bytes : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
+    def upload_file(file_contents : StoredFile, *, storage_location : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : UInt64? = size_limit_for_upload) : StoredFile
       source_io = file_contents.storage_holding_this_file.open_file_for_reading(file_contents.storage_location)
       begin
-        upload_stream(source_io, storage_location, file_contents.original_filename, nil, file_contents.metadata.custom_metadata, maximum_file_size_in_bytes)
+        fields = file_contents.metadata.custom_metadata
+        fields = fields.merge(custom_metadata) if custom_metadata
+        upload_stream(source_io, storage_location, file_contents.original_filename, nil, fields, maximum_file_size_in_bytes)
       ensure
         source_io.close
       end
@@ -113,7 +116,7 @@ module Gemma
     # Uploads a multipart part: anything shaped like `Amber::Router::File`
     # (`#file`, `#filename`, `#headers`). The client's original filename
     # and `Content-Type` come from the part, not from the tempfile's name.
-    def upload_file(file_contents, *, storage_location : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
+    def upload_file(file_contents : Input, *, storage_location : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : UInt64? = size_limit_for_upload) : StoredFile forall Input
       upload_stream(file_contents.file, storage_location, file_contents.filename, file_contents.headers["Content-Type"]?, custom_metadata, maximum_file_size_in_bytes)
     end
 
@@ -185,7 +188,7 @@ module Gemma
     # names the same protection, including simultaneous writes to one stem.
     private def unique_location_for_upload(metadata : FileMetadata) : String
       proposed = location_for_upload(metadata)
-      {% unless @type.methods.any? { |method| ["generate_location", "generate_storage_location_for", "generate_uid", "generate_random_file_name"].includes?(method.name.stringify) } && @type != Gemma::Uploader %}
+      {% unless ([@type] + @type.ancestors).any? { |ancestor| ancestor < Gemma::Uploader && ancestor.methods.any? { |method| ["generate_location", "generate_storage_location_for", "generate_uid", "generate_random_file_name"].includes?(method.name.stringify) } } %}
         return proposed
       {% end %}
       extension = File.extname(proposed)

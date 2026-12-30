@@ -38,7 +38,7 @@ describe "fs_promote probe" do
       escaped_name = "escaped-#{Random::Secure.hex(4)}.txt"
       escaped_path = File.expand_path(File.join(root, "permanent", "../..", escaped_name))
       begin
-        expect_raises(Gemma::InvalidStorageLocationError) do
+        expect_raises(Gemma::InvalidStorageLocationError, %(location "../../#{escaped_name}" resolves outside the storage directory)) do
           Gemma.upload_to_storage_named("permanent", IO::Memory.new("pwn"), storage_location: "../../#{escaped_name}")
         end
         File.exists?(escaped_path).should be_false

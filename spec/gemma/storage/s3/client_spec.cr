@@ -54,7 +54,7 @@ describe Gemma::Storage::S3::Client do
     end
 
     it "rejects an endpoint without a scheme" do
-      expect_raises(ArgumentError) { Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint_url: "nyc3.digitaloceanspaces.com") }
+      expect_raises(ArgumentError, %(S3 endpoint must be an absolute http(s) URL, got "nyc3.digitaloceanspaces.com")) { Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint_url: "nyc3.digitaloceanspaces.com") }
     end
   end
 

@@ -10,6 +10,7 @@ module Gemma::Grant::ProtectAttachedFiles
     Save
     Reload
     Dup
+    Clone
     Delete
     BeginOuter
     BeginNested
@@ -25,10 +26,18 @@ module Gemma::Grant::ProtectAttachedFiles
     DeleteAtRelease
     ShareDuplicate
     SkipComparison
+    IgnoreRetained
+    IgnoreEnclosing
+    IgnoreTemporary
+    IgnoreIdentity
+    IgnoreNew
+    IgnoreMatch
   end
 
-  EMPTY   =   0_u8
-  MISSING = 128_u8
+  INDEPENDENT = "Copies own their drafts and separate records own separate permanent files."
+  WRITABLE    = "A new record or a matching edit can be saved."
+  EMPTY       =   0_u8
+  MISSING     = 128_u8
   record Handle, loaded : UInt8 = 1_u8, draft : UInt8? = nil
   record Inventory, row : UInt8 = 1_u8, duplicate : UInt8 = MISSING,
     stored : UInt8 = 1_u8, retired : UInt8 = EMPTY do
@@ -39,7 +48,7 @@ module Gemma::Grant::ProtectAttachedFiles
 
   record Facts, files : Inventory = Inventory.new, first : Handle = Handle.new,
     second : Handle = Handle.new, outer : Inventory? = nil, nested : Inventory? = nil,
-    next_file : UInt8 = 2_u8, expired_draft : Bool = true do
+    violation : String? = nil, next_file : UInt8 = 2_u8, expired_draft : Bool = true do
     def can_begin_nested? : Bool
       !outer.nil? && nested.nil?
     end
@@ -51,19 +60,28 @@ module Gemma::Grant::ProtectAttachedFiles
     result = case move
              when .attach?, .replace?, .remove?, .reload? then edit(state, move, second)
              when .save?                                  then save(state, second, fault)
-             when .dup?                                   then duplicate(state, fault)
+             when .dup?, .clone?                          then copy_record(state, move, second, fault)
              when .delete?                                then delete(state, second)
              when .cleanup?                               then state.copy_with(expired_draft: false) if state.expired_draft
              else                                              transaction(state, move)
              end
     return unless result
-    settle(result, fault.delete_at_release? && move.nested_commit?)
+    settle_retired_files(result, fault, move)
   end
 
-  private def self.settle(state : Facts, early : Bool) : Facts
+  # Like the live commit callback, consider both prior and promoted files.
+  # A promotion can be retained at one save and superseded at the next.
+  private def self.settle_retired_files(state : Facts, fault : Fault, move : Move) : Facts
     files = state.files
-    return state unless can_delete?(!state.outer.nil?, false) || early
-    state.copy_with(files: files.copy_with(stored: files.stored & ~files.retired, retired: EMPTY))
+    stored = files.stored
+    enclosing = !state.outer.nil?
+    {1_u8, 2_u8, 4_u8}.each do |file|
+      next if (files.retired & file) == EMPTY
+      retained = (files.named & file) != EMPTY
+      early = fault.ignore_enclosing? || (fault.delete_at_release? && move.nested_commit?)
+      stored &= ~file if can_delete?(enclosing && !early, retained && !fault.ignore_retained?)
+    end
+    state.copy_with(files: files.copy_with(stored: stored, retired: enclosing ? files.retired : EMPTY))
   end
 
   private def self.edit(state : Facts, move : Move, second : Bool) : Facts?
@@ -90,24 +108,48 @@ module Gemma::Grant::ProtectAttachedFiles
     handle = second ? state.second : state.first
     return unless draft = handle.draft
     return if files.row == MISSING
-    return unless fault.skip_comparison? || can_promote?(false, files.row == handle.loaded)
+    matches = files.row == handle.loaded
+    unless fault.skip_comparison? || can_promote?(files.row == MISSING, matches && !fault.ignore_match?)
+      return state.copy_with(violation: WRITABLE) if matches
+      return
+    end
     # The token for a draft represents new bytes, even when another
     # handle has saved since assignment.
     written = draft == EMPTY ? EMPTY : state.next_file
     return if written > 4
     state = state.copy_with(next_file: state.next_file << 1) unless written == EMPTY
-    files = files.copy_with(row: written, stored: files.stored | written, retired: files.retired | handle.loaded)
+    files = files.copy_with(row: written, stored: files.stored | written, retired: files.retired | handle.loaded | written)
     handle = Handle.new(written)
     second ? state.copy_with(files: files, second: handle) : state.copy_with(files: files, first: handle)
   end
 
-  private def self.duplicate(state : Facts, fault : Fault) : Facts?
+  private def self.copy_record(state : Facts, move : Move, second : Bool, fault : Fault) : Facts?
     files = state.files
-    return if files.duplicate != MISSING || files.row == MISSING || files.row == EMPTY || state.next_file > 4
-    # Saving the duplicate is atomic in this interpretation.
-    independent = needs_copy?(true, false) && !fault.share_duplicate?
-    copy = independent ? state.next_file : files.row
-    files = files.copy_with(duplicate: copy, stored: files.stored | copy)
+    handle = second ? state.second : state.first
+    source = handle.draft || handle.loaded
+    return if source == EMPTY || source == MISSING || files.row == MISSING
+    fresh = move.dup?
+    temporary = !handle.draft.nil?
+    independent = needs_copy?(fresh && !fault.ignore_identity?, temporary && !fault.ignore_temporary?)
+    if move.clone?
+      # A clone retains the row identity. Replacing its source draft must
+      # leave the clone readable, and a clean clone keeps the saved location.
+      return state.copy_with(violation: INDEPENDENT) if temporary != independent
+      return state
+    end
+    save_duplicate(state, source, independent, fault)
+  end
+
+  private def self.save_duplicate(state : Facts, source : UInt8, independent : Bool, fault : Fault) : Facts?
+    files = state.files
+    return if files.duplicate != MISSING || state.next_file > 4
+    # The new row has no matching persisted column yet.
+    unless can_promote?(files.duplicate == MISSING && !fault.ignore_new?, files.duplicate == source)
+      return state.copy_with(violation: WRITABLE)
+    end
+    copy = independent && !fault.share_duplicate? ? state.next_file : source
+    return state.copy_with(violation: INDEPENDENT) if !independent || fault.share_duplicate?
+    files = files.copy_with(duplicate: copy, stored: files.stored | copy, retired: files.retired | copy)
     state.copy_with(files: files, next_file: state.next_file << 1)
   end
 
@@ -143,6 +185,7 @@ module Gemma::Grant::ProtectAttachedFiles
   end
 
   def self.broken_rule(before : Facts, after : Facts) : String?
+    return after.violation if after.violation
     needed = after.files.named
     if boundary = after.outer
       needed |= boundary.named
@@ -190,7 +233,13 @@ describe Gemma::Grant::ProtectAttachedFiles do
     rules = Gemma::Grant::ProtectAttachedFiles
     rules.walk(:none).should be_nil
     rules.walk(:delete_at_release).should eq(Gemma::Grant::ProtectAttachedFiles::KEEP)
-    rules.walk(:share_duplicate).should eq(Gemma::Grant::ProtectAttachedFiles::KEEP)
+    rules.walk(:share_duplicate).should eq(Gemma::Grant::ProtectAttachedFiles::INDEPENDENT)
+    rules.walk(:ignore_identity).should eq(Gemma::Grant::ProtectAttachedFiles::INDEPENDENT)
+    rules.walk(:ignore_temporary).should eq(Gemma::Grant::ProtectAttachedFiles::INDEPENDENT)
+    rules.walk(:ignore_new).should eq(Gemma::Grant::ProtectAttachedFiles::WRITABLE)
+    rules.walk(:ignore_match).should eq(Gemma::Grant::ProtectAttachedFiles::WRITABLE)
+    rules.walk(:ignore_retained).should eq(Gemma::Grant::ProtectAttachedFiles::PRESENT)
+    rules.walk(:ignore_enclosing).should eq(Gemma::Grant::ProtectAttachedFiles::KEEP)
     rules.walk(:skip_comparison).should eq(Gemma::Grant::ProtectAttachedFiles::OWNED)
   end
 end

@@ -18,20 +18,22 @@ Use `remove_photo` to clear a picture explicitly. Assigning `nil` still clears i
 
 - Check the return value of `save`. If someone changed the same attachment,
   `save` returns `false` and the field error says “was changed by someone else; reload and try again”.
-  Calling `reload` discards the draft. Rollbacks retain edits for retry.
+  Calling `reload` discards the draft. Rollbacks retain edits for retry. After a reload takes another writer’s version, rollback restores the original attachment and releases the displaced draft.
   Replaced files survive until the outermost commit.
 - `dup` makes temporary copies for a new record. Saving promotes them to
   independent locations. `clone` keeps the row ID and copies the draft.
   Allow for storage I/O during either operation.
-- Blank strings and empty file fields keep the file. Use `remove_photo`
+- A blank string or a nameless, zero-byte field keeps the file. A nameless part with bytes uploads normally. Use `remove_photo`
   to clear it. An uploader's size limit also applies to form references.
   Supply app fields in `attachment.upload_context`. Explicit custom fields win.
-- At app start and daily, call `Gemma.delete_files_older_than(2.days)`
+- At app start and daily, call `Gemma.delete_temporary_files_older_than(2.days)`
   for Memory or FileSystem temporary storage. Choose a longer period if
   needed for open forms and retries. For S3, configure bucket expiration.
 - S3 now shows only recognized PNG, JPEG, GIF and WebP inline. All other
   types download as `application/octet-stream`. Existing objects keep their
-  old headers until rewritten. Signed URLs accept 1 through 604,800 seconds.
+  old headers until rewritten. Private URLs accept 1 through 604,800 seconds.
+  Public storage returns an unsigned URL. S3 reads default to a 5 GiB cap.
+  Set `maximum_download_size_in_bytes:` on the storage to change it.
 - Use the returned location. Gemma adds a random part to custom generated
   names before the extension. Explicit locations and replacements overwrite.
   Byte sizes and cleanup counts use `UInt64`. Pixel counts use `UInt32`.
@@ -111,7 +113,7 @@ validates_attachment_count_of :documents, maximum: 3
 
 # After
 include Gemma::Grant::AttachedFileValidationRules
-validates_attached_file_size_of :photo, maximum_size_in_bytes: 5_000_000
+validates_attached_file_size_of :photo, maximum_size_in_bytes: 5_000_000_u64
 validates_attached_file_count_of :documents, maximum_number_of_files: 3
 ```
 
@@ -137,8 +139,8 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | Before | After | Notes |
 | --- | --- | --- |
 | `Gemma::Grant::Attachable` | `Gemma::Grant::ModelWithAttachedFiles` |  |
-| `has_one_attached :photo, uploader:` | `has_one_attached_file :photo, uploaded_with:` | column stays photo_data |
-| `has_many_attached :documents, uploader:, singular:` | `has_many_attached_files :documents, uploaded_with:, name_of_one_file:` | column stays documents_data |
+| `has_one_attached :photo, uploader:` | `has_one_attached_file :photo, uploaded_with:, temporary_storage_name:, permanent_storage_name:` | column stays photo_data |
+| `has_many_attached :documents, uploader:, singular:` | `has_many_attached_files :documents, uploaded_with:, name_of_one_file:, temporary_storage_name:, permanent_storage_name:` | column stays documents_data |
 | `photo_url(**options)` | `url_of_photo(**options)` |  |
 | `photo_changed?` | `has_photo_changed?` |  |
 | `photo = nil` | `remove_photo` | Migration note: nil assignment still works. Call the removal method for an explicit removal. |
@@ -249,7 +251,7 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `#column_data` | `#json_for_database_column` |  |
 | `#url` | `#url_of_attached_file` |  |
 | `#upload` | `Gemma.upload_to_storage_named` | Pass the storage name first. |
-| `#context` | `#upload_context` | Migration note: this instance hash now supplies custom metadata for new uploads. |
+| `#context` | `#upload_context` | This instance hash now supplies custom metadata for new uploads. |
 | `#uploader_class` | `Uploader::FileAttachment` | Select the attachment class on the uploader. |
 | `#cache_key, #store_key` | `temporary_storage_name:, permanent_storage_name:` | Migration note: specify these names when constructing an attachment. |
 | `ClassMethods, InstanceMethods` | `Gemma::FileAttachment` | Migration note: these internal mixins assumed private state. Subclass FileAttachment instead. |
@@ -275,7 +277,7 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `Memory#store` | `#contents_by_storage_location` | Internal. |
 | `Memory#clear!` | `#delete_all_files` |  |
 | `Memory#delete_prefixed(prefix)` | `#delete_files_with_location_starting_with(beginning_of_location)` |  |
-| `S3.new(bucket, client, prefix:, upload_options:, public:)` | `S3.new(bucket_name, client, key_prefix:, headers_sent_with_each_upload:, are_files_public:)` |  |
+| `S3.new(bucket, client, prefix:, upload_options:, public:)` | `S3.new(bucket_name, client, key_prefix:, headers_sent_with_each_upload:, are_files_public:, maximum_download_size_in_bytes:)` |  |
 | `S3#object_key(id)` | `#object_key_for(storage_location)` |  |
 | `S3::Client.new(region, aws_access_key, aws_secret_key, endpoint:, addressing_style:)` | `S3::Client.new(region_name, access_key_id, secret_access_key, endpoint_url:, addressing_style:)` | The access key and secret keep their positions. |
 | `S3::Client#sign_request` | `#build_signed_request` | Internal. |

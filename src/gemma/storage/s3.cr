@@ -13,11 +13,14 @@ module Gemma
     #
     # ```
     # client = Gemma::Storage::S3::Client.new("nyc3", "key", "secret",
-    #   endpoint: "https://nyc3.digitaloceanspaces.com")
+    #   endpoint_url: "https://nyc3.digitaloceanspaces.com")
     # storage = Gemma::Storage::S3.new(bucket_name: "my-bucket", client: client, key_prefix: "uploads")
     # ```
     class S3 < Storage::Base
-      DEFAULT_URL_EXPIRY = 1.day
+      DEFAULT_URL_EXPIRY                     = 1.day
+      DEFAULT_MAXIMUM_DOWNLOAD_SIZE_IN_BYTES = 5_u64 * 1024 * 1024 * 1024
+
+      getter maximum_download_size_in_bytes : UInt64
 
       getter bucket_name : String
       getter client : Client
@@ -38,8 +41,12 @@ module Gemma
       # :headers_sent_with_each_upload
       # : Additional headers sent with every upload, e.g. `{"x-amz-acl" => "private"}`.
       #
+      # :maximum_download_size_in_bytes
+      # : Limits one GET to 5 GiB by default. Larger responses raise
+      #   `Gemma::FileExceedsMaximumSizeError` before the excess byte is written.
+      #
       # :are_files_public
-      # : Sets public access (`x-amz-acl: public-read`) on every uploaded file.
+      # : Uploads objects with public-read access and returns plain object URLs.
       #
       def initialize(
         @bucket_name : String,
@@ -47,6 +54,7 @@ module Gemma
         @key_prefix : String? = nil,
         @headers_sent_with_each_upload : Hash(String, String) = Hash(String, String).new,
         @are_files_public : Bool = false,
+        @maximum_download_size_in_bytes : UInt64 = DEFAULT_MAXIMUM_DOWNLOAD_SIZE_IN_BYTES,
       )
       end
 
@@ -89,11 +97,8 @@ module Gemma
         spool = File.tempfile("gemma-s3-download")
         begin
           client.get_object(bucket_name, object_key_for(storage_location)) do |response|
-            if body_io = response.body_io?
-              IO.copy(body_io, spool)
-            else
-              spool << response.body
-            end
+            body = response.body_io? || IO::Memory.new(response.body)
+            IO.copy(SizeLimitedIO.new(body, maximum_download_size_in_bytes), spool)
           end
           spool.flush
           spool.rewind
@@ -109,11 +114,14 @@ module Gemma
         raise Gemma::FileNotFoundInStorageError.new("file #{storage_location.inspect} not found on storage: #{error.message}", cause: error)
       end
 
-      # Returns a presigned GET URL to the file. Pass `expires_in:` (a
+      # Returns the plain address for a public object or a signed GET URL
+      # for a private object. Pass `expires_in:` (a
       # `Time::Span`, or a number of seconds as an integer or float) to change
       # the default of one day. Raises `ArgumentError` for any other value.
       def url_of_file_at(storage_location : String, **options) : String
-        client.presigned_url(bucket_name, object_key_for(storage_location), expires_in: url_expiry(options[:expires_in]?))
+        key = object_key_for(storage_location)
+        return client.public_url_for_object(bucket_name, key) if are_files_public?
+        client.presigned_url(bucket_name, key, expires_in: url_expiry(options[:expires_in]?))
       end
 
       # Returns true if the file exists on S3. S3 answers 403 instead of 404

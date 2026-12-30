@@ -13,7 +13,7 @@ module Gemma
     #   has_one_attached_file :avatar
     #
     #   validates_attached_file_presence_of :avatar
-    #   validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000
+    #   validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000_u64
     #   validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/png", "image/jpeg"]
     #   validates_attached_file_dimensions_of :avatar, width_in_pixels: 10..4000, height_in_pixels: 10..4000
     # end
@@ -109,7 +109,7 @@ module Gemma
       end
 
       # Each image's width_in_pixels and height_in_pixels must equal, or fall in, *width_in_pixels* and
-      # *height_in_pixels* (an Int32 or a Range). Needs `Gemma::UploaderFeatures::RecordImageDimensions`.
+      # *height_in_pixels* (a UInt32 or a Range). Needs `Gemma::UploaderFeatures::RecordImageDimensions`.
       macro validates_attached_file_dimensions_of(attachment_name, width_in_pixels = nil, height_in_pixels = nil, message = nil, **options)
         {% if width_in_pixels %}
           __rule({{ attachment_name }}, {{ message }} || "has an invalid width (must be #{{{ width_in_pixels }}} pixels)", :invalid_width, rule_read_value: false, {{ options.double_splat }}) do

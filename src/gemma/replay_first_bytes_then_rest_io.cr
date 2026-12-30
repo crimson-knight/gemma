@@ -1,7 +1,7 @@
 module Gemma
   # How many leading bytes of an upload the analyzers read. Large enough
   # for a JPEG's frame header after big EXIF and ICC segments.
-  NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE = 256 * 1024
+  NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE = 262_144_u32
 
   # Reads the bytes an upload's analyzers saw first, then the rest of the
   # source. Gemma reads a bounded first_bytes_of_file of every upload to detect its type
@@ -38,9 +38,7 @@ module Gemma
     getter bytes_read : UInt64 = 0_u64
     @limit : UInt64?
 
-    def initialize(@source : IO, limit : (Int64 | UInt64)?)
-      raise ArgumentError.new("maximum_file_size_in_bytes must be nonnegative") if limit && limit < 0
-      @limit = limit.try(&.to_u64)
+    def initialize(@source : IO, @limit : UInt64?)
     end
 
     def read(slice : Bytes) : Int32
@@ -65,14 +63,9 @@ module Gemma
 
   # Reads up to *limit* bytes from *file_contents* (fewer only at end of file).
   # :nodoc:
-  def self.read_first_bytes_of(file_contents : IO, limit : Int32) : Bytes
-    buffer = Bytes.new(limit)
-    filled = 0
-    while filled < limit
-      count = file_contents.read(buffer[filled, limit - filled])
-      break if count == 0
-      filled += count
-    end
-    buffer[0, filled]
+  def self.read_first_bytes_of(file_contents : IO, limit : UInt32) : Bytes
+    buffer = IO::Memory.new
+    IO.copy(file_contents, buffer, limit)
+    buffer.to_slice
   end
 end

@@ -9,7 +9,7 @@ module Gemma
       getter list_of_promotions : Array({Gemma::FileAttachment, Gemma::StoredFile, Gemma::StoredFile, Bool})
       property? was_rolled_back = false
 
-      def initialize(@written : T, @column_before : T, @list_of_promotions)
+      def initialize(@written : T, @column_before : T, @list_of_promotions : Array({Gemma::FileAttachment, Gemma::StoredFile, Gemma::StoredFile, Bool}))
       end
 
       def list_of_promoted_files : Array(Gemma::StoredFile)
@@ -169,7 +169,7 @@ module Gemma
       # the leftover file is orphaned storage, not a wrong record.
       private def delete_after_commit(file : Gemma::StoredFile) : Nil
         file.delete_from_storage
-      rescue error
+      rescue error : Gemma::Error | IO::Error | File::Error
         Gemma::Log.warn(exception: error) { "could not delete #{file.storage_name}:#{file.storage_location} after commit; it is orphaned" }
       end
 
@@ -178,7 +178,7 @@ module Gemma
       # are still deleted.
       private def delete_after_failure(file : Gemma::StoredFile) : Nil
         file.delete_from_storage
-      rescue error
+      rescue error : Gemma::Error | IO::Error | File::Error
         Gemma::Log.warn(exception: error) { "could not delete #{file.storage_name}:#{file.storage_location} after a failed save; it is orphaned" }
       end
 
@@ -202,7 +202,7 @@ module Gemma
       end
 
       def copy_for_record(fresh_identity : Bool) : self
-        copy = self.class.new(file_attachment.class.new, fresh_identity ? nil : expected_column)
+        copy = self.class.new(file_attachment.new_attachment_with_same_storages, fresh_identity ? nil : expected_column)
         if file = attached_file
           if ProtectAttachedFiles.needs_copy?(fresh_identity, file_attachment.is_file_in_temporary_storage?)
             copy.file_attachment.attach_new_upload(file)
@@ -250,7 +250,7 @@ module Gemma
         @has_changed = true
       end
 
-      def attach_form_value(part) : Nil
+      def attach_form_value(part : Input) : Nil forall Input
         return if Gemma::FileAttachment.empty_form_field?(part)
         file_attachment.attach_form_value(part)
         @has_changed = true
@@ -336,7 +336,7 @@ module Gemma
       # the list is unchanged and the files this call cached are deleted. A
       # value that names an existing cached file (a `TemporaryFileReference`,
       # a `StoredFile`, or their JSON) created nothing, so its file is retained.
-      def replace_all_files_with(list_of_files_to_attach : Array) : Nil
+      def replace_all_files_with(list_of_files_to_attach : Array(Input)) : Nil forall Input
         list_of_replacements = [] of Gemma::FileAttachment
         list_of_files_cached_here = [] of Gemma::StoredFile
         begin
@@ -356,17 +356,13 @@ module Gemma
         return if list_of_replacements.empty? && !list_of_files_to_attach.empty?
         list_of_file_attachments.each do |previous|
           next unless previous.owns_draft?
-          if retained = list_of_replacements.find { |item| item.attached_file == previous.attached_file }
-            retained.restore_attached_file(previous.attached_file, owned: true)
-          else
-            previous.release_owned_draft
-          end
+          previous.release_owned_draft unless list_of_replacements.any? { |item| item.attached_file == previous.attached_file }
         end
         @list_of_file_attachments = list_of_replacements
         @has_changed = true
       end
 
-      def add_file(value) : Nil
+      def add_file(value : Input) : Nil forall Input
         return if Gemma::FileAttachment.empty_form_field?(value)
         list_of_file_attachments << build(value)
         @has_changed = true

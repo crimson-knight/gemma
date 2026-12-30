@@ -4,17 +4,17 @@ module Gemma
     @[Deprecated("Use `FileAttachment` instead")]
     alias Attacher = FileAttachment
     @[Deprecated("Use `storage_name:` instead")]
-    def self.new(*, storage_key : String)
+    def self.new(*, storage_key : String) : self
       new(storage_key)
     end
 
     @[Deprecated("Use `upload_to_storage_named(storage_name, file_contents)` instead")]
-    def self.upload(io, storage : String, **options) : StoredFile
+    def self.upload(io : Input, storage : String, **options) : StoredFile forall Input
       new(storage).upload_before_version_0_8(io, **options)
     end
 
     @[Deprecated("Use `upload_file(file_contents, storage_location:, original_filename:, content_type_declared_by_client:, custom_metadata:, maximum_file_size_in_bytes:)` instead")]
-    def upload(io, **options) : StoredFile
+    def upload(io : Input, **options) : StoredFile forall Input
       upload_before_version_0_8(io, **options)
     end
 
@@ -24,7 +24,7 @@ module Gemma
     end
 
     @[Deprecated("Use `upload_file(file_contents:, storage_location:, custom_metadata:, maximum_file_size_in_bytes:)` instead")]
-    def upload(*, part, **options) : StoredFile
+    def upload(*, part : Input, **options) : StoredFile forall Input
       upload_before_version_0_8(part, **options)
     end
 
@@ -39,52 +39,52 @@ module Gemma
     end
 
     # :nodoc:
-    def upload_before_version_0_8(io, *, location : String? = nil, metadata : Hash(String, String)? = nil, max_size : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
+    def upload_before_version_0_8(io : Input, *, location : String? = nil, metadata : Hash(String, String)? = nil, max_size : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile forall Input
       upload_file(io, storage_location: location, custom_metadata: metadata, maximum_file_size_in_bytes: max_size)
     end
 
     @[Deprecated("Use `storage_written_to` instead")]
-    def storage
+    def storage : Storage::Base
       storage_written_to
     end
 
     @[Deprecated("Use `storage_name` instead")]
-    def storage_key
+    def storage_key : String
       storage_name
     end
 
     @[Deprecated("Use `maximum_file_size_in_bytes` instead")]
-    def max_size
+    def max_size : UInt64?
       maximum_file_size_in_bytes
     end
 
     @[Deprecated("Use `generate_random_file_name` instead")]
-    def generate_uid
+    def generate_uid : String
       generate_random_file_name
     end
 
     @[Deprecated("Use `generate_storage_location_for` instead")]
-    def generate_location(metadata : FileMetadata)
+    def generate_location(metadata : FileMetadata) : String
       generate_storage_location_for(metadata)
     end
 
     @[Deprecated("Use `read_custom_metadata_from` instead")]
-    def custom_metadata(io : IO, metadata : FileMetadata)
+    def custom_metadata(io : IO, metadata : FileMetadata) : Hash(String, String)
       read_custom_metadata_from(io, metadata)
     end
 
     @[Deprecated("Use `read_metadata_from` instead")]
-    def extract_metadata(prefix : Bytes, metadata : FileMetadata)
+    def extract_metadata(prefix : Bytes, metadata : FileMetadata) : FileMetadata
       read_metadata_from(prefix, metadata)
     end
 
     @[Deprecated("Use `detect_mime_type_from` instead")]
-    def detect_mime_type(prefix : Bytes, metadata : FileMetadata)
+    def detect_mime_type(prefix : Bytes, metadata : FileMetadata) : String?
       detect_mime_type_from(prefix, metadata)
     end
 
     @[Deprecated("Use `read_metadata_of_file_stored_at` instead")]
-    def extract_stored_metadata(id : String, filename : String? = nil)
+    def extract_stored_metadata(id : String, filename : String? = nil) : FileMetadata
       read_metadata_of_file_stored_at(id, filename)
     end
 
@@ -106,6 +106,11 @@ module Gemma
      {% raise "Delete the call. Use include Gemma::UploaderFeatures::RecordImageDimensions instead" %}
     end
 
+    # :nodoc:
+    def upload_file(file_contents : T, *, maximum_file_size_in_bytes : Int64, **options) : StoredFile forall T
+      upload_file(file_contents, **options.merge({maximum_file_size_in_bytes: Gemma.validate_nonnegative_size(maximum_file_size_in_bytes)}))
+    end
+
     # Calls the app's hook only for a subclass that implemented the old spelling.
     # Keeping dispatch separate lets its super call reach the current implementation.
     macro support_previous_uploader_hooks
@@ -113,7 +118,7 @@ module Gemma
       alias Attacher = FileAttachment
 
       private def location_for_upload(metadata : Gemma::FileMetadata) : String
-        \{% if @type.methods.any? { |candidate| candidate.name == "generate_location" } && !@type.methods.any? { |candidate| candidate.name == "generate_storage_location_for" } %}
+        \{% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.methods.any? { |operation| operation.name == "generate_location" || operation.name == "generate_storage_location_for" } }) && !owner.methods.any? { |operation| operation.name == "generate_storage_location_for" } %}
           generate_location(metadata)
         \{% else %}
           generate_storage_location_for(metadata)
@@ -121,7 +126,7 @@ module Gemma
       end
 
       private def metadata_for_upload(first_bytes_of_file : Bytes, metadata : Gemma::FileMetadata) : Gemma::FileMetadata
-        \{% if @type.methods.any? { |candidate| candidate.name == "extract_metadata" } && !@type.methods.any? { |candidate| candidate.name == "read_metadata_from" } %}
+        \{% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.methods.any? { |operation| operation.name == "extract_metadata" || operation.name == "read_metadata_from" } }) && !owner.methods.any? { |operation| operation.name == "read_metadata_from" } %}
           extract_metadata(first_bytes_of_file, metadata)
         \{% else %}
           read_metadata_from(first_bytes_of_file, metadata)
@@ -129,23 +134,25 @@ module Gemma
       end
 
       private def custom_fields_for_upload(first_bytes_of_file : IO, metadata : Gemma::FileMetadata) : Hash(String, String)
-        \{% if @type.methods.any? { |candidate| candidate.name == "custom_metadata" } && !@type.methods.any? { |candidate| candidate.name == "read_custom_metadata_from" } %}
+        \{% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.methods.any? { |operation| operation.name == "custom_metadata" || operation.name == "read_custom_metadata_from" } }) && !owner.methods.any? { |operation| operation.name == "read_custom_metadata_from" } %}
           custom_metadata(first_bytes_of_file, metadata)
         \{% else %}
           read_custom_metadata_from(first_bytes_of_file, metadata)
         \{% end %}
       end
 
-      def size_limit_for_upload : (Int64 | UInt64)?
-        \{% if @type.methods.any? { |candidate| candidate.name == "max_size" } && !@type.methods.any? { |candidate| candidate.name == "maximum_file_size_in_bytes" } %}
-          max_size()
+      # :nodoc:
+      def size_limit_for_upload : UInt64?
+        \{% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.methods.any? { |operation| operation.name == "max_size" || operation.name == "maximum_file_size_in_bytes" } }) && !owner.methods.any? { |operation| operation.name == "maximum_file_size_in_bytes" } %}
+          limit = max_size()
+          limit.is_a?(Int64) ? Gemma.validate_nonnegative_size(limit) : limit
         \{% else %}
           maximum_file_size_in_bytes()
         \{% end %}
       end
 
       private def random_name_for_upload : String
-        \{% if @type.methods.any? { |candidate| candidate.name == "generate_uid" } && !@type.methods.any? { |candidate| candidate.name == "generate_random_file_name" } %}
+        \{% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.methods.any? { |operation| operation.name == "generate_uid" || operation.name == "generate_random_file_name" } }) && !owner.methods.any? { |operation| operation.name == "generate_random_file_name" } %}
           generate_uid()
         \{% else %}
           generate_random_file_name()
@@ -153,7 +160,7 @@ module Gemma
       end
 
       private def mime_type_for_upload(first_bytes_of_file : Bytes, metadata : Gemma::FileMetadata) : String?
-        \{% if @type.methods.any? { |candidate| candidate.name == "detect_mime_type" } && !@type.methods.any? { |candidate| candidate.name == "detect_mime_type_from" } %}
+        \{% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.methods.any? { |operation| operation.name == "detect_mime_type" || operation.name == "detect_mime_type_from" } }) && !owner.methods.any? { |operation| operation.name == "detect_mime_type_from" } %}
           detect_mime_type(first_bytes_of_file, metadata)
         \{% else %}
           detect_mime_type_from(first_bytes_of_file, metadata)
@@ -173,7 +180,8 @@ module Gemma
       read_custom_metadata_from(first_bytes_of_file, metadata)
     end
 
-    def size_limit_for_upload : (Int64 | UInt64)?
+    # :nodoc:
+    def size_limit_for_upload : UInt64?
       maximum_file_size_in_bytes()
     end
 

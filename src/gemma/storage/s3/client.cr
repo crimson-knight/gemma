@@ -31,7 +31,8 @@ module Gemma
       class Client
         CONNECT_TIMEOUT        = 10.seconds
         READ_TIMEOUT           = 60.seconds
-        ERROR_BODY_LIMIT_BYTES = 65_536
+        WRITE_TIMEOUT          = 60.seconds
+        ERROR_BODY_LIMIT_BYTES = 65_536_u32
         SPACES_HOST_SUFFIX     = ".digitaloceanspaces.com"
 
         # Where a request goes: the host (with a non-default port) and the
@@ -130,6 +131,12 @@ module Gemma
           end
         end
 
+        # Returns the encoded address of a public object.
+        def public_url_for_object(bucket : String, key : String) : String
+          target = request_target(bucket, key)
+          "#{@endpoint_url.scheme}://#{target.host_header}#{target.encoded_path}"
+        end
+
         # Returns a presigned URL for *key* (SigV4 query-string
         # authentication), valid for *expires_in*. The URL uses this client's
         # addressing style, so a Spaces URL reads
@@ -217,7 +224,7 @@ module Gemma
           http_client.compress = false
           http_client.connect_timeout = CONNECT_TIMEOUT
           http_client.read_timeout = READ_TIMEOUT
-          http_client.write_timeout = 60.seconds
+          http_client.write_timeout = WRITE_TIMEOUT
           begin
             http_client.exec(request) do |response|
               raise_unless_successful(http_method, request.resource, response)
@@ -246,10 +253,10 @@ module Gemma
             if body_io = response.body_io?
               IO.copy(body_io, io, ERROR_BODY_LIMIT_BYTES)
             else
-              io << response.body?.to_s[0, ERROR_BODY_LIMIT_BYTES]
+              IO.copy(IO::Memory.new(response.body?.to_s), io, ERROR_BODY_LIMIT_BYTES)
             end
           end
-          raise UnexpectedResponseError.new(http_method, resource, response.status_code, response_body.strip)
+          raise UnexpectedResponseError.new(http_method, resource, response.status_code.to_u16, response_body.strip)
         end
 
         private def request_target(bucket : String, key : String) : RequestTarget

@@ -29,8 +29,8 @@ describe Gemma::TemporaryFileReference do
     end
 
     it "raises Gemma::FileNotInTemporaryStorageError for JSON that is not a reference" do
-      expect_raises(Gemma::FileNotInTemporaryStorageError) { Gemma::TemporaryFileReference.parse_untrusted_json(%({"storage_key":"temporary"})) }
-      expect_raises(Gemma::FileNotInTemporaryStorageError) { Gemma::TemporaryFileReference.parse_untrusted_json("not json") }
+      expect_raises(Gemma::FileNotInTemporaryStorageError, "expected a cached file reference") { Gemma::TemporaryFileReference.parse_untrusted_json(%({"storage_key":"temporary"})) }
+      expect_raises(Gemma::FileNotInTemporaryStorageError, "expected a cached file reference") { Gemma::TemporaryFileReference.parse_untrusted_json("not json") }
     end
   end
 end
@@ -66,7 +66,7 @@ describe "Gemma::FileAttachment#attach_temporary_file_from_reference with a cach
     stored = Gemma.upload_to_storage_named("permanent", fakeio)
     forged = Gemma::StoredFile.from_json(%({"id":"#{stored.storage_location}","storage_key":"permanent","metadata":{}}))
 
-    expect_raises(Gemma::FileNotInTemporaryStorageError) { Gemma::FileAttachment.new.attach_temporary_file_from_reference(forged) }
+    expect_raises(Gemma::FileNotInTemporaryStorageError, %(expected a file in the "temporary" storage, got "permanent")) { Gemma::FileAttachment.new.attach_temporary_file_from_reference(forged) }
   end
 
   it "re-reads the metadata of a cached StoredFile instead of trusting it" do
@@ -82,19 +82,19 @@ describe "Gemma::FileAttachment#attach_temporary_file_from_reference with a cach
   it "refuses a file in permanent storage" do
     stored = Gemma.upload_to_storage_named("permanent", fakeio)
 
-    expect_raises(Gemma::FileNotInTemporaryStorageError) do
+    expect_raises(Gemma::FileNotInTemporaryStorageError, %(expected a file in the "temporary" storage, got "permanent")) do
       Gemma::FileAttachment.new.attach_temporary_file_from_reference(%({"id":"#{stored.storage_location}","storage_key":"permanent"}))
     end
   end
 
   it "refuses an id the cache does not hold" do
-    expect_raises(Gemma::FileNotInTemporaryStorageError) do
+    expect_raises(Gemma::FileNotInTemporaryStorageError, %(no cached file "0123456789abcdef0123456789abcdef")) do
       Gemma::FileAttachment.new.attach_temporary_file_from_reference(%({"id":"0123456789abcdef0123456789abcdef","storage_key":"temporary"}))
     end
   end
 
   it "refuses an id that is not a generated location" do
-    expect_raises(Gemma::InvalidStorageLocationError) do
+    expect_raises(Gemma::InvalidStorageLocationError, %("../secrets.txt" is not a location Gemma generates)) do
       Gemma::FileAttachment.new.attach_temporary_file_from_reference(%({"id":"../secrets.txt","storage_key":"temporary"}))
     end
   end

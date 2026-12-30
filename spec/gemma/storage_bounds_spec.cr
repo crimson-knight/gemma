@@ -44,7 +44,8 @@ describe "storage bounds" do
     client = Gemma::Storage::S3::Client.new("us-east-2", "test", "test")
     storage = Gemma::Storage::S3.new("test", client)
     {0.999, 604_800.001, 7.days + 1.nanosecond, 1.second - 1.nanosecond}.each do |duration|
-      expect_raises(ArgumentError, /1 to 604800 seconds/) { storage.url_of_file_at("file", expires_in: duration) }
+      description = duration.is_a?(Time::Span) ? "presigned URL expiry" : "expires_in"
+      expect_raises(ArgumentError, "#{description} must be 1 to 604800 seconds, got #{duration}") { storage.url_of_file_at("file", expires_in: duration) }
     end
   end
 end

@@ -13,7 +13,7 @@ module Gemma
         value.try(&.original_column_text) || value.try(&.to_json)
       end
 
-      def from_db(value) : Gemma::StoredFile?
+      def from_db(value : ::Grant::Columns::Type) : Gemma::StoredFile?
         case value
         when String then read_column(value)
         when Slice  then read_column(String.new(value))
@@ -41,7 +41,7 @@ module Gemma
         value.try(&.first?).try(&.original_list_column_text) || value.try(&.to_json)
       end
 
-      def from_db(value) : Array(Gemma::StoredFile)?
+      def from_db(value : ::Grant::Columns::Type) : Array(Gemma::StoredFile)?
         case value
         when String then read_column(value)
         when Slice  then read_column(String.new(value))
