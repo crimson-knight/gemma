@@ -34,21 +34,22 @@ Gemma is a Crystal file attachment toolkit inspired by Ruby's Shrine gem. It pro
 
 ## Build and Test Commands
 
-Use Crystal Alpha 1.22.3-incremental-12 and Minecart 2025.11.25.14.
+Use Crystal Alpha 1.22.3-incremental-12, Minecart 2025.11.25.15 and amber-lsp from Amber CLI 2.0.33.
 The suite uses Crystal's standard spec framework. Run from the checkout root.
 
 ```sh
 minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
 crystal-alpha spec
 crystal-alpha spec --order random
-crystal-alpha tool format --check src spec
-sh scripts/lint.sh
+crystal-alpha tool format --check src spec examples
+amber-lsp check --since origin/master --root "$PWD"
+ruby scripts/ci_spec_parts.rb
+ruby -e 'Dir["scripts/*_test.rb"].sort.each { |file| require File.expand_path(file) }'
 crystal-alpha docs
 ```
 
-To repeat a shuffled run, pass the printed seed to `--order`. The lint script
-builds the locked Ameba with the compiler's struct representation of source
-locations. Use `bin/ameba` on individual files after that build.
+To repeat a shuffled run, pass the printed seed to `--order`. Fetch the base
+branch before linting and substitute its commit for origin/master as needed.
 
 ## Key Implementation Details
 
@@ -186,9 +187,17 @@ Similar pattern, adapt to Lucky's parameter handling.
 
 ## CI/CD Considerations
 
-- CI runs the regular and shuffled suites on Crystal Alpha 1.22.3.
-- Guardian.yml configured for continuous testing
-- Ameba linting should pass (except known exclusions in .ameba.yml)
+- Require **Required checks** on pull requests. Markdown-only changes run the
+  document jobs, including the previous and current caller apps. Other changes
+  also run the balanced suite, both Grant examples, MinIO, format, naming,
+  amber-lsp and the minimum Crystal build. Tags, release branches and manual
+  CI runs include the full suite and examples on Apple silicon.
+- Download the timing artifacts and sum JUnit testcase seconds by spec path
+  to refresh `scripts/ci_spec_times.json`. New files use the median.
+- Run **Library release** with library, version and full commit or send a
+  `library-release` repository dispatch with the same client payload fields.
+  Gemma verifies the tag and tests the release in the runner checkout.
+- Publishing uses the GitHub Actions source in Settings → Pages.
 
 ## Useful Chroma Memory Lookups
 
@@ -205,7 +214,7 @@ The Grant integration documentation has been stored in Chroma memory. To retriev
 2. Create feature branch
 3. Write tests for new features
 4. Ensure all tests pass
-5. Run Ameba linter
+5. Run the amber-lsp command above
 6. Submit pull request
 
 ## Support and Resources

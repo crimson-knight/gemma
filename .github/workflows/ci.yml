@@ -1,0 +1,283 @@
+name: CI
+
+on:
+  push:
+    branches: [master, 'release/**']
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      scope: ${{ steps.choice.outputs.scope }}
+    steps:
+      - &history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Report toolchain updates
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for project in crystal shards; do
+            latest=$(gh api "repos/crimson-knight/$project/releases/latest" --jq .tag_name)
+            if ! grep -Fq "/$project/releases/download/$latest/" ci/Dockerfile; then
+              echo "::warning::Review the pinned $project release against $latest"
+            fi
+          done
+      - id: choice
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ruby scripts/ci_checks.rb select >> "$GITHUB_OUTPUT"
+
+  documents:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [docs, probes, guides, legacy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - &checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - &image
+        run: ruby scripts/toolchain_image.rb use
+      - &install
+        run: docker run --rm -v "$PWD":/app gemma-ci minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
+      - name: Generate API docs
+        if: matrix.check == 'docs'
+        run: docker run --rm -v "$PWD":/app gemma-ci crystal-alpha docs
+      - name: Save the master documentation
+        if: matrix.check == 'docs' && github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gemma-docs
+          path: docs
+          if-no-files-found: error
+          retention-days: 1
+      - name: Compile API card probes
+        if: matrix.check == 'probes'
+        run: docker run --rm -v "$PWD":/app gemma-ci sh scripts/compile_api_card_probes.sh
+      - name: Compile the Grant and upgrade guide examples
+        if: matrix.check == 'guides'
+        run: ruby scripts/compile_guide_example.rb docker run --rm -v "$PWD":/app gemma-ci
+      - name: README examples or both caller apps and the migration warning table
+        if: matrix.check == 'guides' || matrix.check == 'legacy'
+        env:
+          GROUP: ${{ matrix.check }}
+        run: &spec |
+          ruby scripts/ci_spec_parts.rb "$GROUP" docker run --rm -v "$PWD":/app gemma-ci \
+            crystal-alpha spec --order random --error-on-warnings --junit_output=.cc/junit
+          ruby scripts/ci_spec_parts.rb "$GROUP" verify
+      - &timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && env.HAS_REPORT == 'true'
+        with:
+          name: timings-${{ strategy.job-index }}-${{ github.job }}
+          path: .cc/junit/output.xml
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+    env:
+      HAS_REPORT: ${{ matrix.check == 'guides' || matrix.check == 'legacy' }}
+
+  specs:
+    needs: select
+    if: &full needs.select.outputs.scope != 'docs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [part-1, part-2]
+    env:
+      GROUP: ${{ matrix.group }}
+      HAS_REPORT: 'true'
+    steps:
+      - *checkout
+      - *image
+      - *install
+      - run: *spec
+      - *timings
+
+  examples:
+    needs: select
+    if: *full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [grant_usage, grant_with_validations]
+    steps:
+      - *checkout
+      - *image
+      - *install
+      - name: Build and run the Grant example
+        env:
+          EXAMPLE: ${{ matrix.example }}
+        run: |
+          docker run --rm -v "$PWD":/app gemma-ci sh -ec '
+            crystal-alpha build --error-on-warnings "$1" -o /tmp/example
+            /tmp/example
+            ldd /tmp/example > /tmp/libraries
+            if grep -i pcre2 /tmp/libraries; then exit 1; fi
+          ' sh "examples/$EXAMPLE.cr"
+
+  minio:
+    needs: select
+    if: *full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - *checkout
+      - *image
+      - *install
+      - name: Start MinIO
+        # Pinned by digest: MinIO RELEASE.2026-10-23T20-06-51Z (Chainguard build).
+        run: |
+          docker run -d --name gemma-minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=gemma-spec -e MINIO_ROOT_PASSWORD=gemma-spec-secret \
+            cgr.dev/chainguard/minio@sha256:73297936408b731668ca0e835ac9add1a35cb6026a125c2f0cd476d9ef48222c \
+            server /data
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/live && exit 0
+            sleep 1
+          done
+          docker logs gemma-minio
+          exit 1
+
+      - name: Run S3 round-trip specs against MinIO
+        run: |
+          ruby scripts/ci_spec_parts.rb minio docker run --rm --network host -v "$PWD":/app \
+            -e GEMMA_S3_TEST_ENDPOINT -e GEMMA_S3_TEST_ACCESS_KEY -e GEMMA_S3_TEST_SECRET_KEY \
+            gemma-ci crystal-alpha spec --error-on-warnings --junit_output=.cc/junit
+          ruby scripts/ci_spec_parts.rb minio verify
+        env:
+          GEMMA_S3_TEST_ENDPOINT: http://localhost:9000
+          GEMMA_S3_TEST_ACCESS_KEY: gemma-spec # secret-scan-gate:allow (local MinIO test credential)
+          GEMMA_S3_TEST_SECRET_KEY: gemma-spec-secret # secret-scan-gate:allow (local MinIO test credential)
+
+  format:
+    needs: select
+    if: *full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - *checkout
+      - *image
+      - run: docker run --rm -v "$PWD":/app gemma-ci crystal-alpha tool format --check src spec examples
+
+  lint:
+    needs: select
+    if: *full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - *history
+      - *image
+      - *install
+      - name: Exercise the CI decisions and the pinned language server
+        env:
+          GEMMA_LINT_IMAGE: gemma-ci
+        run: ruby -e 'Dir["scripts/*_test.rb"].sort.each { |file| require File.expand_path(file) }'
+      - name: Check changed lines
+        run: |
+          base=$(ruby scripts/ci_checks.rb base)
+          docker run --rm -v "$PWD":/app gemma-ci amber-lsp check --since "$base" --root /app
+
+  naming:
+    needs: select
+    if: *full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - *checkout
+      - name: Check names in src
+        run: |
+          script="$RUNNER_TEMP/aed_lint.rb"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/AgentC-Consulting/aed-conventions/9dec3ed8e7700c379ae5655bd7dbb1ae87d51fa4/plugins/aed/scripts/aed_lint.rb -o "$script"
+          echo "36e4f27bfe9287c0e40e9d2f55134e2ea3b6214568729a4f507d9cc2b981b29a  $script" | sha256sum -c -
+          ruby "$script" --strict src
+
+  floor:
+    needs: select
+    if: *full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - *checkout
+      - *image
+      - *install
+      - name: Build the library and examples at the manifest minimum
+        env:
+          FLOOR: crystallang/crystal:1.22.3@sha256:5d696e475d50ab5746bdce629ed8124fa8ab82fee7d2e11192c9972b5603063a
+        run: |
+          minimum=$(ruby -ryaml -e 'puts YAML.load_file("shard.yml").fetch("crystal").match(/\A>= (\d+\.\d+\.\d+),/)[1]')
+          docker run --rm -v "$PWD":/app -w /app "$FLOOR" sh -ec '
+            crystal --version | grep -F "Crystal $1 "
+            for source in src/gemma.cr examples/*.cr; do
+              crystal build "$source" -o /tmp/build
+            done
+          ' sh "$minimum"
+
+  mac:
+    needs: select
+    if: needs.select.outputs.scope == 'release'
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - *checkout
+      - run: ruby scripts/install_mac_toolchain.rb
+      - run: minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
+      - run: crystal-alpha spec --order random --error-on-warnings
+      - run: crystal-alpha run examples/grant_usage.cr --error-on-warnings
+      - run: crystal-alpha run examples/grant_with_validations.cr --error-on-warnings
+
+  required:
+    name: Required checks
+    if: always()
+    needs: [select, documents, specs, examples, minio, format, lint, naming, floor, mac]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - *checkout
+      - env:
+          SCOPE: ${{ needs.select.outputs.scope }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: ruby scripts/ci_checks.rb required
+
+  report:
+    needs: required
+    if: failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    concurrency: gemma-ci-issue
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - *checkout
+      - run: ruby scripts/report_failed_checks.rb
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -9,6 +9,7 @@
 # label, so a job can tell whether the pinned image still matches the files.
 
 require "digest"
+require "find"
 require "open3"
 
 class ToolchainImage
@@ -20,21 +21,33 @@ class ToolchainImage
   PIN_FILE = ".github/toolchain-image.lock"
   PIN = /\A#{Regexp.escape(NAME)}@sha256:\h{64}\z/
 
-  # Runs a command and returns [succeeded, stdout]; stderr goes to the log.
+  # Keep successful inspect output separate from Docker's progress messages.
   SHELL = lambda do |*command|
-    output, status = Open3.capture2(*command)
-    [status.success?, output]
+    output, error, status = Open3.capture3(*command)
+    if status.success?
+      warn error unless error.empty?
+      [true, output]
+    else
+      [false, error.empty? ? output : error]
+    end
   end
 
-  # One digest over every file under `directory`: path, length and bytes.
   def self.content_digest(directory)
-    digest = Digest::SHA256.new
-    Dir.glob("**/*", File::FNM_DOTMATCH, base: directory).sort.each do |path|
-      file = File.join(directory, path)
-      next unless File.file?(file)
+    directory = File.expand_path(directory)
+    raise Stop, "Expected a directory at #{directory}." unless File.directory?(directory)
 
-      bytes = File.binread(file)
-      digest << path << "\0" << bytes.bytesize.to_s << "\0" << bytes
+    digest = Digest::SHA256.new
+    Find.find(directory, ignore_error: false) do |file|
+      stat = File.lstat(file)
+      unless stat.file? || stat.directory?
+        raise Stop, "Expected a regular file or directory at #{file}."
+      end
+      next if file == directory
+
+      path = file.delete_prefix("#{directory}/")
+      bytes = stat.file? ? File.binread(file) : ""
+      digest << path << "\0" << stat.ftype << "\0" << (stat.mode & 0o111).to_s << "\0"
+      digest << bytes.bytesize.to_s << "\0" << bytes
     end
     digest.hexdigest
   end
@@ -58,9 +71,9 @@ class ToolchainImage
 
   def use
     reference = pinned_reference
+    current = content_digest
     run!("docker", "pull", "--quiet", reference)
     built_from = label_of(reference)
-    current = content_digest
     unless built_from == current
       raise Stop, "The pinned toolchain image was built from ci/ content #{built_from}, " \
                   "and ci/ is now #{current}. #{what_to_do}"
@@ -76,8 +89,7 @@ class ToolchainImage
   def publish
     current = content_digest
     tag = "#{NAME}:content-#{current}"
-    found, = @shell.call("docker", "pull", "--quiet", tag)
-    unless found
+    unless pull_existing?(tag)
       context = File.join(@root, "ci")
       run!("docker", "build", "--label", "#{LABEL}=#{current}", "--tag", tag, context)
       run!("docker", "push", "--quiet", tag)
@@ -85,11 +97,30 @@ class ToolchainImage
     reference = run!("docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", tag).strip
     raise Stop, "Docker reported no usable digest for #{tag}: #{reference.inspect}" unless PIN.match?(reference)
 
+    built_from = label_of(reference)
+    unless built_from == current
+      raise Stop, "Image #{reference} was built from ci/ content #{built_from}, expected #{current}."
+    end
+
     @out.puts "Pin this line in #{PIN_FILE}:\n#{reference}"
     reference
   end
 
   private
+
+  # Only a missing manifest permits a push. A missing credential helper,
+  # for example, can also produce a "not found" diagnostic.
+  def pull_existing?(tag)
+    found, output = @shell.call("docker", "pull", "--quiet", tag)
+    return true if found
+
+    message = output.strip
+    return false if message.match?(/(?:\A|: )manifest unknown(?:\z|: )/i)
+    return false if message.match?(/(?:\A|: )(?:manifest for )?#{Regexp.escape(tag)}:? not found\z/i)
+    return false if message.match?(/\A(?:Error response from daemon: )?not found\z/i)
+
+    raise Stop, message.empty? ? "Command failed: docker pull --quiet #{tag}" : message
+  end
 
   def content_digest
     self.class.content_digest(File.join(@root, "ci"))
@@ -101,7 +132,11 @@ class ToolchainImage
 
   def run!(*command)
     succeeded, output = @shell.call(*command)
-    raise Stop, "Command failed: #{command.join(' ')}" unless succeeded
+    unless succeeded
+      raise Stop, output.strip unless output.strip.empty?
+
+      raise Stop, "Command failed: #{command.join(' ')}"
+    end
 
     output
   end

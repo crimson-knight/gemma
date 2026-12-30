@@ -1,3 +1,3 @@
 # The toolchain image that specs, lint and docs pull. After a change in ci/,
 # replace the line below with the one the image workflow prints.
-ghcr.io/crimson-knight/gemma-ci@sha256:02e99a85a8730b3b78d6e51fcf97f9faa0ae95afe7050f6997d14231599b06fe
+ghcr.io/crimson-knight/gemma-ci@sha256:1e927009fc19cd2fb1739fa1f8edf082f7fefc6e794fc6c9b9a77520a377b1c3

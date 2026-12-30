@@ -34,13 +34,14 @@ for archive in /var/cache/apt/archives/*.deb; do
 done
 snapshot_apt install --no-download --no-install-recommends --yes "$@"
 
-# The Dockerfile downloaded both release archives and checked their SHA-256.
+# The Dockerfile downloaded all three release archives and checked their SHA-256.
 prefix=/opt/crystal-alpha
 mkdir -p "$prefix"
 tar -xzf /toolchain/crystal-alpha.tar.gz -C "$prefix"
 test "$(cat "$prefix/SOURCE_COMMIT.txt")" = add764b787a6a1af0f31003e0e1c1cf263382b0e
 tar -xzf /toolchain/minecart.tar.gz -C "$prefix/bin"
-rm /toolchain/crystal-alpha.tar.gz /toolchain/minecart.tar.gz
+tar -xzf /toolchain/amber_cli.tar.gz -C "$prefix/bin" amber-lsp
+rm /toolchain/crystal-alpha.tar.gz /toolchain/minecart.tar.gz /toolchain/amber_cli.tar.gz
 ln -s crystal-alpha "$prefix/bin/crystal"
 ln -s shards-alpha "$prefix/bin/shards"
 
@@ -55,7 +56,8 @@ check_version() {
   esac
 }
 check_version crystal-alpha 'Crystal 1.22.3'
-check_version minecart 'Minecart 2025.11.25.14'
-check_version shards-alpha 'Minecart 2025.11.25.14'
-sha256sum "$prefix/libexec/agent-crystal-bin" "$prefix/bin/minecart" > /toolchain/receipts/binaries.sha256
+check_version minecart 'Minecart 2025.11.25.15'
+check_version shards-alpha 'Minecart 2025.11.25.15'
+check_version amber-lsp 'amber-lsp 1.0.0 (amber_cli 2.0.33,'
+sha256sum "$prefix/libexec/agent-crystal-bin" "$prefix/bin/minecart" "$prefix/bin/amber-lsp" > /toolchain/receipts/binaries.sha256
 dpkg-query -W > /toolchain/receipts/system-packages.txt
