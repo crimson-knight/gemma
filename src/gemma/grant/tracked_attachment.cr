@@ -6,18 +6,18 @@ module Gemma
     class RecordedSave(T)
       getter written : T
       getter column_before : T
-      getter list_of_promotions : Array({Gemma::FileAttachment, Gemma::StoredFile, Gemma::StoredFile})
+      getter list_of_promotions : Array({Gemma::FileAttachment, Gemma::StoredFile, Gemma::StoredFile, Bool})
       property? was_rolled_back = false
 
       def initialize(@written : T, @column_before : T, @list_of_promotions)
       end
 
       def list_of_promoted_files : Array(Gemma::StoredFile)
-        list_of_promotions.map { |_attacher, _cached, promoted| promoted }
+        list_of_promotions.map { |_attacher, _cached, promoted, _owned| promoted }
       end
 
       def list_of_temporary_files : Array(Gemma::StoredFile)
-        list_of_promotions.map { |_attacher, cached, _promoted| cached }
+        list_of_promotions.compact_map { |_attacher, cached, _promoted, owned| cached if owned }
       end
     end
 
@@ -44,6 +44,10 @@ module Gemma
       end
 
       # Whether there are assignments no save has written yet.
+      protected def mark_assignment : Nil
+        @has_changed = true
+      end
+
       def has_changed? : Bool
         @has_changed
       end
@@ -60,6 +64,14 @@ module Gemma
         end
       end
 
+      def awaiting_commit? : Bool
+        !@list_of_recorded_saves.empty?
+      end
+
+      def discard_drafts : Nil
+        list_of_temporary_attachments.each(&.release_owned_draft)
+      end
+
       abstract def current_value : T
       abstract def list_of_temporary_attachments : Array(Gemma::FileAttachment)
 
@@ -70,16 +82,21 @@ module Gemma
       # deleted and their attachers point back at the cached copies before
       # the error propagates, so a failed save leaves no stored file behind.
       def move_files_before_save(column_before : T) : RecordedSave(T)
-        list_of_promotions = [] of {Gemma::FileAttachment, Gemma::StoredFile, Gemma::StoredFile}
+        list_of_promotions = [] of {Gemma::FileAttachment, Gemma::StoredFile, Gemma::StoredFile, Bool}
         begin
           list_of_temporary_attachments.each do |file_attachment|
-            cached = file_attachment.attached_file
-            promoted = file_attachment.move_attached_file_to_permanent_storage
-            list_of_promotions << {file_attachment, cached, promoted} if cached && promoted
+            cached = file_attachment.attached_file!
+            owned = file_attachment.owns_draft?
+            promoted = file_attachment.promote_for_record
+            list_of_promotions << {file_attachment, cached, promoted, owned}
           end
         rescue error
-          list_of_promotions.each do |file_attachment, cached, promoted|
-            file_attachment.restore_attached_file(cached) if file_attachment.attached_file == promoted
+          list_of_promotions.each do |file_attachment, cached, promoted, owned|
+            if file_attachment.attached_file == promoted && list_of_files_in(current_value).includes?(promoted)
+              file_attachment.restore_attached_file(cached, owned: owned)
+            elsif owned
+              delete_after_failure(cached)
+            end
             delete_after_failure(promoted)
           end
           raise error
@@ -103,8 +120,13 @@ module Gemma
       def restore_state_after_rollback(entry : RecordedSave(T)) : T
         unless entry.was_rolled_back?
           entry.was_rolled_back = true
-          entry.list_of_promotions.each do |file_attachment, cached, promoted|
-            file_attachment.restore_attached_file(cached) if file_attachment.attached_file == promoted
+          @list_of_recorded_saves.delete(entry)
+          entry.list_of_promotions.each do |file_attachment, cached, promoted, owned|
+            if file_attachment.attached_file == promoted && list_of_files_in(current_value).includes?(promoted)
+              file_attachment.restore_attached_file(cached, owned: owned)
+            elsif owned
+              delete_after_failure(cached)
+            end
             delete_after_failure(promoted)
           end
           @has_changed = true
@@ -127,7 +149,7 @@ module Gemma
         @committed = final
         list_of_retained_files = list_of_files_in(final)
         list_of_replaced_files = list_of_files_in(previous) + list_of_active_saves.flat_map(&.list_of_promoted_files)
-        list_of_replaced_files.uniq.each { |stored| delete_after_commit(stored) unless list_of_retained_files.includes?(stored) }
+        list_of_replaced_files.uniq.each { |stored| delete_after_commit(stored) if ProtectAttachedFiles.can_delete?(::Grant::Transaction.in_explicit_transaction?, list_of_retained_files.includes?(stored)) }
         list_of_active_saves.flat_map(&.list_of_temporary_files).uniq!.each { |cached| delete_after_commit(cached) }
       end
 
@@ -179,6 +201,31 @@ module Gemma
         @file_attachment.restore_attached_file(committed)
       end
 
+      def copy_for_record(fresh_identity : Bool) : self
+        copy = self.class.new(file_attachment.class.new, fresh_identity ? nil : expected_column)
+        if file = attached_file
+          if ProtectAttachedFiles.needs_copy?(fresh_identity, file_attachment.is_file_in_temporary_storage?)
+            copy.file_attachment.attach_new_upload(file)
+          else
+            copy.file_attachment.restore_attached_file(snapshot(file))
+          end
+        else
+          copy.file_attachment.restore_attached_file(nil)
+        end
+        copy.mark_assignment if fresh_identity || has_changed?
+        copy
+      end
+
+      def discard_pending_edits : Nil
+        discard_drafts
+        file_attachment.restore_attached_file(expected_column)
+        @has_changed = false
+      end
+
+      def matches_column?(value : Gemma::StoredFile?) : Bool
+        value.to_json == expected_column.to_json
+      end
+
       def attached_file : Gemma::StoredFile?
         file_attachment.attached_file
       end
@@ -204,6 +251,7 @@ module Gemma
       end
 
       def attach_form_value(part) : Nil
+        return if Gemma::FileAttachment.empty_form_field?(part)
         file_attachment.attach_form_value(part)
         @has_changed = true
       end
@@ -237,11 +285,47 @@ module Gemma
 
       def initialize(@build_file_attachment : Proc(Gemma::FileAttachment), committed : Array(Gemma::StoredFile)?)
         super(committed ? Array(Gemma::StoredFile).from_json(committed.to_json) : [] of Gemma::StoredFile)
-        @list_of_file_attachments = @committed.map do |stored|
+        @list_of_file_attachments = snapshot(@committed).map do |stored|
           file_attachment = @build_file_attachment.call
           file_attachment.restore_attached_file(stored)
           file_attachment
         end
+      end
+
+      def copy_for_record(fresh_identity : Bool) : self
+        copy = self.class.new(@build_file_attachment, fresh_identity ? nil : expected_column)
+        copy.list_of_file_attachments.clear
+        list_of_file_attachments.each do |item|
+          duplicate = @build_file_attachment.call
+          if ProtectAttachedFiles.needs_copy?(fresh_identity, item.is_file_in_temporary_storage?)
+            duplicate.attach_new_upload(item.attached_file!)
+          else
+            duplicate.restore_attached_file(Gemma::StoredFile.from_json(item.attached_file!.to_json))
+          end
+          copy.list_of_file_attachments << duplicate
+        end
+        copy.mark_assignment if fresh_identity || has_changed?
+        copy
+      rescue error
+        copy.try(&.discard_drafts)
+        raise error
+      end
+
+      def discard_pending_edits : Nil
+        discard_drafts
+        # Reuse the objects held by rollback entries for their promoted files.
+        list_of_promotions = @list_of_recorded_saves.flat_map(&.list_of_promotions)
+        @list_of_file_attachments = expected_column.map do |file|
+          promotion = list_of_promotions.find { |entry| entry[2] == file }
+          attachment = promotion ? promotion[0] : @build_file_attachment.call
+          attachment.restore_attached_file(file)
+          attachment
+        end
+        @has_changed = false
+      end
+
+      def matches_column?(value : Array(Gemma::StoredFile)?) : Bool
+        (value || [] of Gemma::StoredFile).to_json == expected_column.to_json
       end
 
       def list_of_files : Array(Gemma::StoredFile)
@@ -257,6 +341,7 @@ module Gemma
         list_of_files_cached_here = [] of Gemma::StoredFile
         begin
           list_of_files_to_attach.each do |value|
+            next if Gemma::FileAttachment.empty_form_field?(value)
             file_attachment = build(value)
             list_of_replacements << file_attachment
             cached_file = file_attachment.attached_file
@@ -268,23 +353,38 @@ module Gemma
           list_of_files_cached_here.each { |cached_file| delete_after_failure(cached_file) }
           raise error
         end
+        return if list_of_replacements.empty? && !list_of_files_to_attach.empty?
+        list_of_file_attachments.each do |previous|
+          next unless previous.owns_draft?
+          if retained = list_of_replacements.find { |item| item.attached_file == previous.attached_file }
+            retained.restore_attached_file(previous.attached_file, owned: true)
+          else
+            previous.release_owned_draft
+          end
+        end
         @list_of_file_attachments = list_of_replacements
         @has_changed = true
       end
 
       def add_file(value) : Nil
+        return if Gemma::FileAttachment.empty_form_field?(value)
         list_of_file_attachments << build(value)
         @has_changed = true
       end
 
       # Removes *file* from the list; it is deleted after commit.
       def remove_file(file : Gemma::StoredFile) : Nil
-        list_of_file_attachments.reject! { |file_attachment| file_attachment.attached_file == file }
+        list_of_file_attachments.reject! do |item|
+          next false unless item.attached_file == file
+          item.release_owned_draft
+          true
+        end
         @has_changed = true
       end
 
       # Removes every file; they are deleted after commit.
       def remove_all_files : Nil
+        discard_drafts
         list_of_file_attachments.clear
         @has_changed = true
       end

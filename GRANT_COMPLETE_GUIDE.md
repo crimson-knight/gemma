@@ -106,8 +106,8 @@ authorized form and set a retention period for abandoned cache entries.
 | --- | --- |
 | Assign a new upload | Gemma caches the bytes. The previously committed file remains available. |
 | Validation fails | The stored file and database row stay intact. The cached file is available for a retry. |
-| Save | Gemma promotes cached uploads in `before_save`. Grant writes the attachment columns with the row. |
-| Commit | Gemma deletes cached copies and superseded files, including intermediate versions saved within the transaction. |
+| Save | Gemma promotes cached uploads inside the save transaction. Grant writes the attachment columns with the row. |
+| Commit | At the outer commit Gemma deletes its own temporary copies and superseded files, including intermediate versions saved within the transaction. |
 | Roll back | Gemma removes files promoted by the rolled-back saves. The previous row and its files survive. A rolled-back savepoint leaves earlier saves intact. |
 | Destroy and commit | Gemma deletes the row's stored attachments. |
 
@@ -116,6 +116,32 @@ migrate existing files, open each original as an IO, assign it, save the
 record, reload by id and compare the bytes before retiring the old copy.
 Direct changes to `avatar_data` or `documents_data` bypass cache checks
 and Gemma refuses them on save.
+
+## Editing a saved attachment
+
+An empty file field or a blank string keeps the current avatar. Use
+`user.remove_avatar` to clear it. A new upload replaces an earlier draft
+immediately. A temporary reference from a form stays available until cleanup.
+
+If two people edit the same avatar or list, the second stale `save` returns
+`false` before promotion. Read the message “was changed by someone else; reload and try again”
+on the field in `user.errors`. The earlier save and the pending upload survive.
+Let the user choose what to keep. Calling `reload` discards pending changes.
+A rollback or halted save keeps the draft so you can retry.
+
+Use `dup` for a separate row. Gemma copies the bytes into temporary storage
+and promotes them to separate permanent locations on save. Use `clone` for
+an independent draft with the same row ID. Both operations can read or write
+storage. A duplicate does not need the original row to survive until its first save.
+
+At app start and daily, run `Gemma.delete_files_older_than(2.days)` for
+Memory or FileSystem. Choose a window longer than the longest edit session.
+The returned count includes only files strictly older than the window.
+Symbolic links stay untouched. Other adapters raise an error naming the
+storage unless they implement cleanup. Use a lifecycle rule for S3.
+
+S3 shows only recognized PNG, JPEG, GIF and WebP inline. Other content,
+including PDF and SVG, downloads as `application/octet-stream`.
 
 ## Diagnose a failed save
 

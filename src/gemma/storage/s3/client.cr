@@ -88,7 +88,7 @@ module Gemma
         # of those bytes, which SigV4 signs; S3 rejects the PUT when the
         # bytes it receives hash differently.
         # :nodoc:
-        def put_object(bucket : String, key : String, body : IO, size : Int64, payload_hash : String, headers : Hash(String, String) = Hash(String, String).new) : HTTP::Headers
+        def put_object(bucket : String, key : String, body : IO, size : UInt64, payload_hash : String, headers : Hash(String, String) = Hash(String, String).new) : HTTP::Headers
           request_headers = HTTP::Headers.new
           headers.each do |header_name, value|
             ensure_header_name_is_a_token(header_name)
@@ -217,6 +217,7 @@ module Gemma
           http_client.compress = false
           http_client.connect_timeout = CONNECT_TIMEOUT
           http_client.read_timeout = READ_TIMEOUT
+          http_client.write_timeout = 60.seconds
           begin
             http_client.exec(request) do |response|
               raise_unless_successful(http_method, request.resource, response)

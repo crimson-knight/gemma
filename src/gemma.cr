@@ -50,6 +50,19 @@ module Gemma
     settings.storage_named?(storage_name) || raise StorageNotConfiguredError.new("storage #{storage_name.inspect} isn't registered")
   end
 
+  # Deletes temporary files strictly older than the given age.
+  def self.delete_files_older_than(age : Time::Span) : UInt64
+    raise ArgumentError.new("age must be nonnegative") if age < Time::Span.zero
+    find_storage_named("temporary").delete_files_modified_before(Time.utc - age)
+  end
+
+  # :nodoc:
+  def self.remove_temporary_file(file : File) : Nil
+    file.close
+  ensure
+    File.delete?(file.path)
+  end
+
   # Uploads the file to a configured storage.
   def self.upload_to_storage_named(storage_name : String, file_contents, **options) : StoredFile
     Uploader.upload_to_storage_named(storage_name, file_contents, **options)
@@ -82,10 +95,13 @@ module Gemma
     if file_contents.is_a?(File)
       yield file_contents
     else
-      File.tempfile("gemma-file") do |file|
+      file = File.tempfile("gemma-file")
+      begin
         IO.copy(file_contents, file)
         file.rewind
         yield file
+      ensure
+        remove_temporary_file(file)
       end
     end
   end

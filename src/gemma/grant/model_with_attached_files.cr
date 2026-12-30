@@ -1,9 +1,14 @@
 require "../file_attachment"
 require "./convert_attached_file_for_database_column"
+require "./protect_attached_files"
 require "./tracked_attachment"
 
 module Gemma
   module Grant
+    # :nodoc:
+    annotation TrackAttachedColumn
+    end
+
     # Attachments on Grant models.
     #
     # ```
@@ -20,12 +25,145 @@ module Gemma
     # Each macro declares its `<attachment_name>_data` column (TEXT, holding the file's
     # JSON), so the table needs that column and the model must not declare
     # it again. Assigning caches the upload; `save` promotes it to the store
-    # in `before_save` and writes the column in the same statement. Replaced,
+    # inside the save transaction and writes the column in the same statement. Replaced,
     # removed and cached files are deleted only after the save commits, and a
     # promoted file is deleted again if the save rolls back (the whole
     # transaction, or only the savepoint that held it). Setting the column
     # directly is refused at save: it would skip the checks assignment makes.
     module ModelWithAttachedFiles
+      macro included
+        around_save :save_with_attached_files
+        around_destroy :destroy_with_attached_files
+
+        # Gemma guards direct and in-place edits itself. Let Grant update
+        # changed columns only, preserving the application's own watches.
+        def self.mutation_detected_attributes : Array(String)
+          watched = super
+          \{% for field in @type.instance_vars %}
+            \{% if (attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn)) && attachment[:many] %}
+              watched |= [\{{ attachment[:column] }}]
+            \{% end %}
+          \{% end %}
+          watched
+        end
+      end
+
+      # :nodoc:
+      def __reset_for_copy(fresh_identity : Bool) : Nil
+        {% for field in @type.instance_vars %}
+          {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+            {% column = attachment[:column].id %}
+            @{{ field.name }} = {{ field.name }}.copy_for_record(fresh_identity)
+            @{{ column }} = fresh_identity ? nil : {{ field.name }}.expected_column
+          {% end %}
+        {% end %}
+        super
+      end
+
+      # Rebuilds the attachment baselines only after Grant finds the row.
+      def reload : self
+        super
+        {% for field in @type.instance_vars %}
+          {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+            {% attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+            {% column = attachment[:column].id %}
+            previous_tracker = @{{ field.name }}
+            unless previous_tracker && previous_tracker.awaiting_commit? && previous_tracker.matches_column?({{ column }})
+              previous_tracker.try(&.discard_drafts)
+              @{{ field.name }} = nil
+              {{ field.name }}
+            else
+              previous_tracker.discard_pending_edits
+            end
+          {% end %}
+        {% end %}
+        self
+      end
+
+      private def current_attachment_row : self?
+        return if new_record?
+        self.class.uncached do
+          self.class.where({self.class.primary_name => primary_key_value}).lock.first
+        end
+      end
+
+      private def save_with_attached_files(block : Proc(Nil)) : Nil
+        needs_check = false
+        {% for field in @type.instance_vars %}
+          {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+            needs_check ||= {{ field.name }}.has_changed?
+          {% end %}
+        {% end %}
+        row = current_attachment_row if needs_check
+        conflict = false
+        {% for field in @type.instance_vars %}
+          {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+            {% column = attachment[:column].id %}
+            if {{ field.name }}.has_changed?
+              matches = row && {{ field.name }}.matches_column?(row.{{ column }})
+              unless ProtectAttachedFiles.can_promote?(new_record?, !!matches)
+                errors << ::Grant::Error.new(:{{ attachment[:field_name].id }}, ProtectAttachedFiles::CONFLICT)
+                conflict = true
+              end
+            end
+          {% end %}
+        {% end %}
+        abort!(ProtectAttachedFiles::CONFLICT) if conflict
+
+        list_of_undo_actions = [] of Proc(Nil)
+        restore_record = __transaction_rollback_action
+        {% for field in @type.instance_vars %}
+          {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+            _prepare_{{ field.name }}(list_of_undo_actions)
+          {% end %}
+        {% end %}
+        block.call
+        if around_halted?
+          list_of_undo_actions.reverse_each(&.call)
+        else
+          ProtectAttachedFiles.keep_undo_until_commit(restore_record, -> { list_of_undo_actions.reverse_each(&.call); nil })
+        end
+      rescue error
+        list_of_undo_actions.try(&.reverse_each(&.call))
+        raise error
+      end
+
+      # Locks the current row and performs the deletion in the same transaction.
+      def destroy : Bool
+        self.class.transaction { super } || false
+      end
+
+      # Grant's direct delete skips model callbacks, including around_destroy.
+      def delete : self
+        self.class.transaction do
+          row = current_attachment_row
+          restore_record = __transaction_rollback_action
+          super
+          settle_deleted_files(row, restore_record)
+        end
+        self
+      end
+
+      private def destroy_with_attached_files(block : Proc(Nil)) : Nil
+        row = current_attachment_row
+        restore_record = __transaction_rollback_action
+        block.call
+        settle_deleted_files(row, restore_record)
+      end
+
+      private def settle_deleted_files(row : self?, restore_record : Proc(Nil)) : Nil
+        return unless destroyed?
+        ProtectAttachedFiles.keep_undo_until_commit(restore_record, Proc(Nil).new { })
+        ::Grant::Transaction.after_all_transactions_commit do
+          {% for field in @type.instance_vars %}
+            {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+              row.{{ field.name }}.delete_all_files_after_record_is_deleted if row
+              {{ field.name }}.discard_drafts
+            {% end %}
+          {% end %}
+        end
+      end
+
       macro has_one_attached_file(attachment_name, uploaded_with = Gemma::Uploader)
         {% state = "_#{attachment_name.id}_attachment".id %}
         {% column = "#{attachment_name.id}_data".id %}
@@ -34,11 +172,12 @@ module Gemma
 
         @[JSON::Field(ignore: true)]
         @[YAML::Field(ignore: true)]
+        @[::Gemma::Grant::TrackAttachedColumn(column: {{ column.stringify }}, field_name: {{ attachment_name.id.stringify }}, many: false)]
         @{{ state }} : Gemma::Grant::TrackedAttachedFile?
 
         # A loaded record trusts its row; a new record starts empty, so a
         # value set on the column directly is refused at save.
-        private def {{ state }} : Gemma::Grant::TrackedAttachedFile
+        protected def {{ state }} : Gemma::Grant::TrackedAttachedFile
           @{{ state }} ||= Gemma::Grant::TrackedAttachedFile.new({{ uploaded_with }}::FileAttachment.new, new_record? ? nil : {{ column }})
         end
 
@@ -73,11 +212,7 @@ module Gemma
         support_previous_single_file_names({{ attachment_name }})
 
         after_find { {{ state }} }
-        before_save :_prepare_{{ attachment_name.id }}_attachment
-        after_save_commit :_commit_{{ attachment_name.id }}_attachment
-        after_destroy_commit :_destroy_{{ attachment_name.id }}_attachment
-
-        private def _prepare_{{ attachment_name.id }}_attachment : Nil
+        private def _prepare_{{ state }}(list_of_undo_actions : Array(Proc(Nil))) : Nil
           attachment = {{ state }}
           unless {{ column }}.to_json == attachment.expected_column.to_json
             abort!("{{ column }} was set directly; assign {{ attachment_name.id }} a file or a Gemma::TemporaryFileReference instead")
@@ -86,21 +221,13 @@ module Gemma
 
           entry = attachment.move_files_before_save({{ column }})
           self.{{ column }} = attachment.snapshot(entry.written)
-          # Registered with the transaction, so a rollback of the save, of
-          # the savepoint holding it, or of the whole transaction undoes
-          # exactly this save.
-          ::Grant::Transaction.enqueue_pending_callback(
-            Proc(Nil).new { },
-            Proc(Nil).new { self.{{ column }} = attachment.restore_state_after_rollback(entry) }
-          )
-        end
-
-        private def _commit_{{ attachment_name.id }}_attachment : Nil
-          {{ state }}.delete_replaced_files_after_commit
-        end
-
-        private def _destroy_{{ attachment_name.id }}_attachment : Nil
-          {{ state }}.delete_all_files_after_record_is_deleted
+          list_of_undo_actions << Proc(Nil).new do
+            restored = attachment.restore_state_after_rollback(entry)
+            @{{ column }} = restored if attachment.same?(@{{ state }})
+          end
+          ::Grant::Transaction.after_all_transactions_commit do
+            attachment.delete_replaced_files_after_commit unless entry.was_rolled_back?
+          end
         end
       end
 
@@ -115,9 +242,10 @@ module Gemma
 
         @[JSON::Field(ignore: true)]
         @[YAML::Field(ignore: true)]
+        @[::Gemma::Grant::TrackAttachedColumn(column: {{ column.stringify }}, field_name: {{ attachment_name.id.stringify }}, many: true)]
         @{{ state }} : Gemma::Grant::TrackedListOfAttachedFiles?
 
-        private def {{ state }} : Gemma::Grant::TrackedListOfAttachedFiles
+        protected def {{ state }} : Gemma::Grant::TrackedListOfAttachedFiles
           @{{ state }} ||= Gemma::Grant::TrackedListOfAttachedFiles.new(Proc(Gemma::FileAttachment).new { {{ uploaded_with }}::FileAttachment.new }, new_record? ? nil : {{ column }})
         end
 
@@ -159,31 +287,22 @@ module Gemma
         support_previous_list_names({{ attachment_name }}, {{ name_of_one_file }})
 
         after_find { {{ state }} }
-        before_save :_prepare_{{ attachment_name.id }}_attachments
-        after_save_commit :_commit_{{ attachment_name.id }}_attachments
-        after_destroy_commit :_destroy_{{ attachment_name.id }}_attachments
-
-        private def _prepare_{{ attachment_name.id }}_attachments : Nil
-          attachments = {{ state }}
-          unless ({{ column }} || [] of Gemma::StoredFile).to_json == attachments.expected_column.to_json
+        private def _prepare_{{ state }}(list_of_undo_actions : Array(Proc(Nil))) : Nil
+          attachment = {{ state }}
+          unless ({{ column }} || [] of Gemma::StoredFile).to_json == attachment.expected_column.to_json
             abort!("{{ column }} was set directly; use list_of_{{ attachment_name.id }}=, add_{{ name_of_one_file }} or remove_{{ name_of_one_file }} instead")
           end
-          return unless attachments.has_changed?
+          return unless attachment.has_changed?
 
-          entry = attachments.move_files_before_save({{ column }} || [] of Gemma::StoredFile)
-          self.{{ column }} = attachments.snapshot(entry.written)
-          ::Grant::Transaction.enqueue_pending_callback(
-            Proc(Nil).new { },
-            Proc(Nil).new { self.{{ column }} = attachments.restore_state_after_rollback(entry) }
-          )
-        end
-
-        private def _commit_{{ attachment_name.id }}_attachments : Nil
-          {{ state }}.delete_replaced_files_after_commit
-        end
-
-        private def _destroy_{{ attachment_name.id }}_attachments : Nil
-          {{ state }}.delete_all_files_after_record_is_deleted
+          entry = attachment.move_files_before_save({{ column }} || [] of Gemma::StoredFile)
+          self.{{ column }} = attachment.snapshot(entry.written)
+          list_of_undo_actions << Proc(Nil).new do
+            restored = attachment.restore_state_after_rollback(entry)
+            @{{ column }} = restored if attachment.same?(@{{ state }})
+          end
+          ::Grant::Transaction.after_all_transactions_commit do
+            attachment.delete_replaced_files_after_commit unless entry.was_rolled_back?
+          end
         end
       end
     end

@@ -18,15 +18,18 @@ module Gemma
   # form in `custom_metadata`, and `null` fields are skipped.
   struct FileMetadata
     property original_filename : String?
-    property size_in_bytes : Int64?
+    property size_in_bytes : UInt64?
     property mime_type : String?
-    property width_in_pixels : Int32?
-    property height_in_pixels : Int32?
+    property width_in_pixels : UInt32?
+    property height_in_pixels : UInt32?
     property custom_metadata : Hash(String, String)
 
     LIST_OF_KEYS_READ_FROM_THE_FILE = {"filename", "size", "mime_type", "width", "height"}
 
-    def initialize(@original_filename : String? = nil, @size_in_bytes : Int64? = nil, @mime_type : String? = nil, @width_in_pixels : Int32? = nil, @height_in_pixels : Int32? = nil, @custom_metadata : Hash(String, String) = Hash(String, String).new)
+    def initialize(@original_filename : String? = nil, size_in_bytes : (Int64 | UInt64)? = nil, @mime_type : String? = nil, width_in_pixels : (Int32 | UInt32)? = nil, height_in_pixels : (Int32 | UInt32)? = nil, @custom_metadata : Hash(String, String) = Hash(String, String).new)
+      @size_in_bytes = size_in_bytes.try(&.to_u64)
+      @width_in_pixels = width_in_pixels.try(&.to_u32)
+      @height_in_pixels = height_in_pixels.try(&.to_u32)
     end
 
     def self.new(pull : JSON::PullParser)
@@ -93,10 +96,10 @@ module Gemma
 
         case key_node.value
         when "filename"  then metadata.original_filename = value
-        when "size"      then metadata.size_in_bytes = value.to_i64?
+        when "size"      then metadata.size_in_bytes = value.to_u64?
         when "mime_type" then metadata.mime_type = value
-        when "width"     then metadata.width_in_pixels = value.to_i32?
-        when "height"    then metadata.height_in_pixels = value.to_i32?
+        when "width"     then metadata.width_in_pixels = value.to_u32?
+        when "height"    then metadata.height_in_pixels = value.to_u32?
         else                  metadata.custom_metadata[key_node.value] = value
         end
       end
@@ -104,7 +107,7 @@ module Gemma
     end
 
     # Width and height_in_pixels together, when both are known.
-    def dimensions_in_pixels : {Int32, Int32}?
+    def dimensions_in_pixels : {UInt32, UInt32}?
       known_width = width_in_pixels
       known_height = height_in_pixels
       {known_width, known_height} if known_width && known_height
@@ -126,17 +129,17 @@ module Gemma
       end
     end
 
-    # Reads a width_in_pixels or height_in_pixels: an integer that fits an `Int32`, else nil.
-    private def self.read_dimension?(pull : JSON::PullParser) : Int32?
+    # Reads a width_in_pixels or height_in_pixels: an integer that fits a `UInt32`, else nil.
+    private def self.read_dimension?(pull : JSON::PullParser) : UInt32?
       value = read_integer?(pull)
-      value.to_i32 if value && value.in?(0_i64..Int32::MAX.to_i64)
+      value.to_u32 if value && value <= UInt32::MAX
     end
 
     # Reads an integer, or a string holding one; nil for anything else.
-    private def self.read_integer?(pull : JSON::PullParser) : Int64?
+    private def self.read_integer?(pull : JSON::PullParser) : UInt64?
       case pull.kind
-      when .int?    then pull.read_raw.to_i64?
-      when .string? then pull.read_string.to_i64?
+      when .int?    then pull.read_raw.to_u64?
+      when .string? then pull.read_string.to_u64?
       else
         pull.skip
         nil

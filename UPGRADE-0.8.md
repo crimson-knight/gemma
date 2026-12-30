@@ -14,6 +14,29 @@ New files use `temporary` and `permanent` in the existing `storage_key` field. G
 
 Use `remove_photo` to clear a picture explicitly. Assigning `nil` still clears it. For a client reference, call `attach_temporary_file_from_reference`. For new contents, call `attach_new_upload`. To keep the upload, call `store_permanently_and_delete_replaced_file`. The table also lists the single spelling for each operation that previously had two names.
 
+## Changes in application behavior
+
+- Check the return value of `save`. If someone changed the same attachment,
+  `save` returns `false` and the field error says “was changed by someone else; reload and try again”.
+  Calling `reload` discards the draft. Rollbacks retain edits for retry.
+  Replaced files survive until the outermost commit.
+- `dup` makes temporary copies for a new record. Saving promotes them to
+  independent locations. `clone` keeps the row ID and copies the draft.
+  Allow for storage I/O during either operation.
+- Blank strings and empty file fields keep the file. Use `remove_photo`
+  to clear it. An uploader's size limit also applies to form references.
+  Supply app fields in `attachment.upload_context`. Explicit custom fields win.
+- At app start and daily, call `Gemma.delete_files_older_than(2.days)`
+  for Memory or FileSystem temporary storage. Choose a longer period if
+  needed for open forms and retries. For S3, configure bucket expiration.
+- S3 now shows only recognized PNG, JPEG, GIF and WebP inline. All other
+  types download as `application/octet-stream`. Existing objects keep their
+  old headers until rewritten. Signed URLs accept 1 through 604,800 seconds.
+- Use the returned location. Gemma adds a random part to custom generated
+  names before the extension. Explicit locations and replacements overwrite.
+  Byte sizes and cleanup counts use `UInt64`. Pixel counts use `UInt32`.
+  Negative upload limits raise `ArgumentError` before the first read.
+
 ## Before and after
 
 ### Settings
@@ -226,7 +249,7 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `#column_data` | `#json_for_database_column` |  |
 | `#url` | `#url_of_attached_file` |  |
 | `#upload` | `Gemma.upload_to_storage_named` | Pass the storage name first. |
-| `#context` | Application-owned hash | Migration note: the compatibility hash remains local to each instance. Gemma never consumed its contents. |
+| `#context` | `#upload_context` | Migration note: this instance hash now supplies custom metadata for new uploads. |
 | `#uploader_class` | `Uploader::FileAttachment` | Select the attachment class on the uploader. |
 | `#cache_key, #store_key` | `temporary_storage_name:, permanent_storage_name:` | Migration note: specify these names when constructing an attachment. |
 | `ClassMethods, InstanceMethods` | `Gemma::FileAttachment` | Migration note: these internal mixins assumed private state. Subclass FileAttachment instead. |

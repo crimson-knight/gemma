@@ -50,13 +50,8 @@ module Gemma
       )
       end
 
-      # Uploads everything *file_contents* has left as the object *storage_location*. The storage's
-      # `headers_sent_with_each_upload` are sent as headers; a `filename` in *metadata* then
-      # sets an RFC 6266 `Content-Disposition` header and a `mime_type` sets
-      # `Content-Type`, replacing any configured header of the same name.
-      #
-      # Files a browser would run (`FileTypeDetection::LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN`, such as SVG) get
-      # `Content-Disposition: attachment` whatever their filename.
+      # Serves only browser-safe image signatures inline. Client metadata
+      # and configured headers cannot change the decision.
       #
       # SigV4 signs a hash of the payload, so the body is first spooled to a
       # temporary file while it is hashed, then streamed from that file. The
@@ -64,29 +59,23 @@ module Gemma
       # while reading (`Gemma::FileExceedsMaximumSizeError`, say) writes nothing, and memory
       # use stays flat whatever the file's size.
       def write_file(file_contents : IO, storage_location : String, metadata : FileMetadata = FileMetadata.new) : Nil
+        validate_storage_location(storage_location)
         headers = @headers_sent_with_each_upload.dup
         headers["x-amz-acl"] = "public-read" if are_files_public?
-        mime_type = metadata.mime_type
-        # A browser runs script inside SVG (and HTML or XML) opened inline,
-        # so such files are always served as downloads.
-        if mime_type && FileTypeDetection::LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN.includes?(mime_type)
-          set_header(headers, "Content-Disposition", ContentDisposition.header_to_download(metadata.original_filename))
-        elsif filename = metadata.original_filename
-          set_header(headers, "Content-Disposition", ContentDisposition.header_to_show_in_browser(filename))
-        end
-        set_header(headers, "Content-Type", mime_type) if mime_type
-
         spool = File.tempfile("gemma-s3-upload")
         begin
           digest = Digest::SHA256.new
           hashing_writer = IO::Digest.new(spool, digest, mode: IO::Digest::DigestMode::Write)
-          size = IO.copy(file_contents, hashing_writer).to_i64
+          size = IO.copy(file_contents, hashing_writer).to_u64
           spool.flush
           spool.rewind
+          # Twelve bytes cover every inline signature, even for direct writes.
+          first_bytes = Gemma.read_first_bytes_of(spool, 12)
+          spool.rewind
+          set_download_headers(headers, first_bytes, metadata.original_filename)
           client.put_object(bucket_name, object_key_for(storage_location), spool, size, digest.final.hexstring, headers)
         ensure
-          spool.close
-          spool.delete
+          Gemma.remove_temporary_file(spool)
         end
         nil
       end
@@ -108,13 +97,12 @@ module Gemma
           end
           spool.flush
           spool.rewind
+          # The open descriptor keeps the bytes readable until the caller closes it.
+          spool.delete
           spool
         rescue error
-          spool.close
+          Gemma.remove_temporary_file(spool)
           raise error
-        ensure
-          # Unlinked now; the open descriptor keeps the bytes readable.
-          spool.delete
         end
       rescue error : UnexpectedResponseError
         raise error unless error.status_code == 404
@@ -147,7 +135,19 @@ module Gemma
 
       # Returns object key with potential key_prefix.
       def object_key_for(storage_location : String) : String
+        validate_storage_location(storage_location)
         @key_prefix ? [@key_prefix, storage_location].join("/") : storage_location
+      end
+
+      private def set_download_headers(headers : Hash(String, String), first_bytes : Bytes, filename : String?) : Nil
+        mime_type = FileTypeDetection::DetectMimeTypeFromFirstBytes.mime_type(first_bytes)
+        if mime_type && {"image/png", "image/jpeg", "image/gif", "image/webp"}.includes?(mime_type)
+          set_header(headers, "Content-Type", mime_type)
+          set_header(headers, "Content-Disposition", ContentDisposition.header_to_show_in_browser(filename))
+        else
+          set_header(headers, "Content-Type", "application/octet-stream")
+          set_header(headers, "Content-Disposition", ContentDisposition.header_to_download(filename))
+        end
       end
 
       # Sets *header_name*, dropping any configured header that differs only
@@ -167,9 +167,11 @@ module Gemma
           DEFAULT_URL_EXPIRY
         elsif requested_expiry.is_a?(Time::Span)
           requested_expiry
-        elsif requested_expiry.is_a?(Int)
-          requested_expiry.seconds
-        elsif requested_expiry.is_a?(Float) && requested_expiry.finite?
+        elsif requested_expiry.is_a?(Int) || requested_expiry.is_a?(Float)
+          maximum = SignatureVersion4::MAXIMUM_PRESIGNED_EXPIRY_SECONDS
+          unless 1 <= requested_expiry <= maximum
+            raise ArgumentError.new("expires_in must be 1 to #{maximum} seconds, got #{requested_expiry}")
+          end
           requested_expiry.seconds
         else
           raise ArgumentError.new("expires_in must be a Time::Span or a number of seconds, got #{requested_expiry.inspect}")

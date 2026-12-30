@@ -100,7 +100,7 @@ module Gemma
         end
 
         # S3 accepts presigned URLs valid for one second up to seven days.
-        MAXIMUM_PRESIGNED_EXPIRY_SECONDS = 604_800_i64
+        MAXIMUM_PRESIGNED_EXPIRY_SECONDS = 604_800_u32
 
         # Builds the query parameters of a presigned URL (SigV4 query-string
         # authentication). Only the `host` header is signed and the payload is
@@ -118,10 +118,10 @@ module Gemma
           signed_at : Time,
           extra_query_parameters : Array({String, String}) = [] of {String, String},
         ) : {String, Signature}
-          expiry_seconds = expires_in.total_seconds.to_i64
-          unless MAXIMUM_PRESIGNED_EXPIRY_SECONDS >= expiry_seconds >= 1
-            raise ArgumentError.new("presigned URL expiry must be 1 to #{MAXIMUM_PRESIGNED_EXPIRY_SECONDS} seconds, got #{expiry_seconds}")
+          unless 1.second <= expires_in <= MAXIMUM_PRESIGNED_EXPIRY_SECONDS.seconds
+            raise ArgumentError.new("presigned URL expiry must be 1 to #{MAXIMUM_PRESIGNED_EXPIRY_SECONDS} seconds, got #{expires_in}")
           end
+          expiry_seconds = expires_in.total_seconds.to_u32
 
           query_parameters = extra_query_parameters + [
             {"X-Amz-Algorithm", ALGORITHM},

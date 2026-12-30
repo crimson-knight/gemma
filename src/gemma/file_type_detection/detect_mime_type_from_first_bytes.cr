@@ -75,11 +75,20 @@ module Gemma
           "image/gif"
         elsif ascii_at?(bytes, 0, "RIFF") && ascii_at?(bytes, 8, "WEBP")
           "image/webp"
-        elsif ascii_at?(bytes, 0, "BM") && bytes.size >= 26
+        elsif valid_bmp_header?(bytes)
           "image/bmp"
         elsif starts_with?(bytes, 0, Bytes[0x49, 0x49, 0x2A, 0x00]) || starts_with?(bytes, 0, Bytes[0x4D, 0x4D, 0x00, 0x2A])
           "image/tiff"
         end
+      end
+
+      private def self.valid_bmp_header?(bytes : Bytes) : Bool
+        return false unless bytes.size >= 26 && ascii_at?(bytes, 0, "BM")
+        return false unless bytes[6, 4] == Bytes[0, 0, 0, 0]
+        header_size = IO::ByteFormat::LittleEndian.decode(UInt32, bytes[14, 4])
+        return false unless {12, 40, 52, 56, 64, 108, 124}.includes?(header_size)
+        pixel_start = IO::ByteFormat::LittleEndian.decode(UInt32, bytes[10, 4])
+        bytes.size >= 14 + header_size && pixel_start >= 14 + header_size
       end
 
       # ISO base media files (HEIC, AVIF, MP4, M4A, QuickTime) start with an
@@ -154,27 +163,39 @@ module Gemma
 
       # The length of *bytes* without a trailing, incomplete UTF-8 sequence.
       private def self.trimmed_utf8_length(bytes : Bytes) : Int32
-        length = bytes.size
-        3.times do
-          break if length == 0
-          byte = bytes[length - 1]
-          break if byte < 0x80
-          length -= 1
-          break if byte >= 0xC0
+        start = bytes.size - 1
+        while start > 0 && bytes.size - start < 4 && bytes[start].in?(0x80..0xBF)
+          start -= 1
         end
-        length
+        lead = bytes[start]
+        expected = case lead
+                   when 0xC2..0xDF then 2
+                   when 0xE0..0xEF then 3
+                   when 0xF0..0xF4 then 4
+                   else                 return bytes.size
+                   end
+        return bytes.size if bytes.size - start >= expected
+        if second = bytes[start + 1]?
+          return bytes.size unless legal_second_byte?(lead, second)
+        end
+        start
       end
 
-      # An SVG is XML text whose first element is `<svg`. Only the start is
-      # inspected, after an optional BOM, XML declaration, comments and
-      # DOCTYPE.
-      private def self.svg?(bytes : Bytes) : Bool
-        head = String.new(bytes[0, Math.min(bytes.size, 1024)]).lstrip("﻿").lstrip
-        return false unless head.starts_with?('<')
+      private def self.legal_second_byte?(lead : UInt8, second : UInt8) : Bool
+        case lead
+        when 0xE0 then second >= 0xA0
+        when 0xED then second <= 0x9F
+        when 0xF0 then second >= 0x90
+        when 0xF4 then second <= 0x8F
+        else           true
+        end
+      end
 
-        head.matches?(/\A(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?(?:<!--.*?-->\s*)*<svg[\s>]/mi)
-      rescue ArgumentError
-        false
+      # Match the document root after the XML prologue anywhere in the sample.
+      private def self.svg?(bytes : Bytes) : Bool
+        head = String.new(bytes).scrub.lstrip("﻿").lstrip
+        return false unless head.starts_with?('<')
+        head.matches?(/\A(?:(?:<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)\s*)*<(?:[\w.-]+:)?svg(?:[\s>\/])/mi)
       end
 
       # An MPEG audio frame header without an ID3 tag: 11 sync bits, then a

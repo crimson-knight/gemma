@@ -49,16 +49,16 @@ describe Gemma::Storage::S3 do
         HTTP::Client::Response.new(200)
       end
 
-      s3_storage.write_file(FakeIO.new("binary\u0000data"), "a/a/a.jpg", s3_metadata)
+      s3_storage.write_file(IO::Memory.new(fixture_bytes("baseline.jpg")), "a/a/a.jpg", s3_metadata)
 
       request = sent_request
       raise "the PUT never reached the stub" unless request
-      sent_body.should eq("binary\u0000data")
+      sent_body.to_s.to_slice.should eq(fixture_bytes("baseline.jpg"))
       request.headers["Content-Disposition"].should eq(
         %(inline; filename="r%3Fsum%3F photo.jpg"; filename*=UTF-8''r%C3%A9sum%C3%A9%20photo.jpg))
       request.headers["Content-Type"].should eq("image/jpeg")
       request.headers["x-amz-acl"].should eq("private")
-      request.headers["X-Amz-Content-Sha256"].should eq(Digest::SHA256.hexdigest("binary\u0000data"))
+      request.headers["X-Amz-Content-Sha256"].should eq(Digest::SHA256.hexdigest(fixture_bytes("baseline.jpg")))
       request.headers["Authorization"].should contain("content-disposition;content-length;content-type;host;x-amz-acl;x-amz-content-sha256;x-amz-date")
       request.headers.has_key?("metadata").should be_false
     end
@@ -123,7 +123,8 @@ describe Gemma::Storage::S3 do
       request = sent_request
       raise "the PUT never reached the stub" unless request
       request.headers["Content-Disposition"].should start_with("attachment;")
-      request.headers["Content-Type"].should eq("image/svg+xml")
+      request.headers["Content-Type"].should eq("application/octet-stream")
+      request.headers["Authorization"].should contain("content-disposition;content-length;content-type")
     end
 
     it "raises a UnexpectedResponseError with the status code and raw body when the service refuses" do
@@ -149,7 +150,7 @@ describe Gemma::Storage::S3 do
       HTTP::Client::Response.new(200)
     end
 
-    storage.write_file(FakeIO.new("x"), "a.jpg", s3_metadata)
+    storage.write_file(IO::Memory.new(fixture_bytes("baseline.jpg")), "a.jpg", s3_metadata)
 
     request = sent_request
     raise "the PUT never reached the stub" unless request

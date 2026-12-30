@@ -52,7 +52,7 @@ module Gemma
         # Reads the dimensions of the image *file_contents* starts with, raising
         # `Gemma::FileAnalysisFailedError` when it has none. Reads the first
         # `Gemma::NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE` of *file_contents* and does not rewind it.
-        def read_dimensions_in_pixels_of(file_contents : IO) : {Int32, Int32}
+        def read_dimensions_in_pixels_of(file_contents : IO) : {UInt32, UInt32}
           first_bytes_of_file = Gemma.read_first_bytes_of(file_contents, Gemma::NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
           ReadImageDimensions.new(selected_dimensions_tool, first_bytes_of_file).perform || raise FileAnalysisFailedError.new("cannot read image dimensions")
         end
@@ -68,7 +68,7 @@ module Gemma
         metadata
       end
 
-      private def image_dimensions(first_bytes_of_file : Bytes) : {Int32, Int32}?
+      private def image_dimensions(first_bytes_of_file : Bytes) : {UInt32, UInt32}?
         ReadImageDimensions.new(self.class.selected_dimensions_tool, first_bytes_of_file).perform
       rescue error : FileAnalysisFailedError
         Log.warn(exception: error) { "stored an image without dimensions" }
@@ -81,7 +81,7 @@ module Gemma
         end
 
         # Returns `{width, height}` for the image *first_bytes_of_file* starts with, or nil.
-        def perform : {Int32, Int32}?
+        def perform : {UInt32, UInt32}?
           first_bytes_of_file = @first_bytes_of_file
           if @tool.identify_command?
             ReadImageDimensionsWithIdentifyCommand.new(first_bytes_of_file).perform
@@ -97,10 +97,10 @@ module Gemma
         def initialize(@first_bytes_of_file : Bytes)
         end
 
-        def perform : {Int32, Int32}
+        def perform : {UInt32, UInt32}
           output = identify("-format", "%[fx:w] %[fx:h]\n")
           first_frame = output.lines.first? || ""
-          list_of_values = first_frame.split.map(&.to_i32?)
+          list_of_values = first_frame.split.map(&.to_u32?)
           width = list_of_values[0]?
           height = list_of_values[1]?
           unless width && height && width > 0 && height > 0

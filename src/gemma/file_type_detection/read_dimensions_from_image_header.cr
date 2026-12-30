@@ -16,7 +16,7 @@ module Gemma
       JPEG_FRAME_MARKERS = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
 
       # Returns `{width, height}` for the image *bytes* start with, or nil.
-      def self.dimensions(bytes : Bytes) : {Int32, Int32}?
+      def self.dimensions(bytes : Bytes) : {UInt32, UInt32}?
         found = case DetectMimeTypeFromFirstBytes.mime_type(bytes)
                 when "image/png"  then png(bytes)
                 when "image/gif"  then gif(bytes)
@@ -27,7 +27,7 @@ module Gemma
         return unless found
 
         width, height = found
-        found if width > 0 && height > 0
+        {width.to_u32, height.to_u32} if width > 0 && height > 0
       end
 
       # The IHDR chunk is always first: width and height are big-endian
@@ -118,7 +118,7 @@ module Gemma
         if header_size == 12
           {u16_le(bytes, 18), u16_le(bytes, 20)}
         else
-          {absolute(i32_le(bytes, 18)), absolute(i32_le(bytes, 22))}
+          {i32_le(bytes, 18), absolute(i32_le(bytes, 22))}
         end
       end
 

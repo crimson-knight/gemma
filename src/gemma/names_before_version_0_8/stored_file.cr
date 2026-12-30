@@ -172,17 +172,17 @@ module Gemma
 
     @[Deprecated("Use `size_in_bytes=` instead")]
     def size=(value : Int64?)
-      self.size_in_bytes = value
+      self.size_in_bytes = value.try(&.to_u64)
     end
 
     @[Deprecated("Use `width_in_pixels=` instead")]
     def width=(value : Int32?)
-      self.width_in_pixels = value
+      self.width_in_pixels = value.try(&.to_u32)
     end
 
     @[Deprecated("Use `height_in_pixels=` instead")]
     def height=(value : Int32?)
-      self.height_in_pixels = value
+      self.height_in_pixels = value.try(&.to_u32)
     end
 
     @[Deprecated("Use `custom_metadata=` instead")]

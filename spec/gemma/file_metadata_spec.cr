@@ -35,8 +35,21 @@ describe Gemma::FileMetadata do
     file.metadata.custom_metadata.should eq({"counter" => "18446744073709551615", "ratio" => "0.5"})
   end
 
-  it "gives no size for a size past Int64" do
-    Gemma::StoredFile.from_json(%({"id":"a","storage_key":"store","metadata":{"size":18446744073709551615}})).size_in_bytes.should be_nil
+  it "round trips the full unsigned size range and refuses out-of-range values" do
+    file = Gemma::StoredFile.from_json(%({"id":"a","storage_key":"store","metadata":{"size":18446744073709551615}}))
+    file.size_in_bytes.should eq(UInt64::MAX)
+    Gemma::StoredFile.from_json(file.to_json).size_in_bytes.should eq(UInt64::MAX)
+    Gemma::FileMetadata.from_json(%({"size":"18446744073709551616"})).size_in_bytes.should be_nil
+    Gemma::FileMetadata.from_json(%({"size":-1})).size_in_bytes.should be_nil
+    Gemma::FileMetadata.from_json(%({"size":0})).size_in_bytes.should eq(0_u64)
+  end
+
+  it "keeps the full unsigned pixel range and rejects values outside it" do
+    metadata = Gemma::FileMetadata.from_json(%({"width":4294967295,"height":0}))
+    metadata.dimensions_in_pixels.should eq({UInt32::MAX, 0_u32})
+    invalid = Gemma::FileMetadata.from_json(%({"width":4294967296,"height":-1}))
+    invalid.width_in_pixels.should be_nil
+    invalid.height_in_pixels.should be_nil
   end
 
   it "loads a row with a string size" do

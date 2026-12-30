@@ -29,17 +29,17 @@ module Gemma
     end
 
     # :nodoc:
-    def upload_before_version_0_8(io : IO, *, location : String? = nil, filename : String? = nil, declared_content_type : String? = nil, metadata : Hash(String, String)? = nil, max_size : Int64? = size_limit_for_upload) : StoredFile
+    def upload_before_version_0_8(io : IO, *, location : String? = nil, filename : String? = nil, declared_content_type : String? = nil, metadata : Hash(String, String)? = nil, max_size : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
       upload_file(io, storage_location: location, original_filename: filename, content_type_declared_by_client: declared_content_type, custom_metadata: metadata, maximum_file_size_in_bytes: max_size)
     end
 
     # :nodoc:
-    def upload_before_version_0_8(io : StoredFile, *, location : String? = nil, max_size : Int64? = size_limit_for_upload) : StoredFile
+    def upload_before_version_0_8(io : StoredFile, *, location : String? = nil, max_size : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
       upload_file(io, storage_location: location, maximum_file_size_in_bytes: max_size)
     end
 
     # :nodoc:
-    def upload_before_version_0_8(io, *, location : String? = nil, metadata : Hash(String, String)? = nil, max_size : Int64? = size_limit_for_upload) : StoredFile
+    def upload_before_version_0_8(io, *, location : String? = nil, metadata : Hash(String, String)? = nil, max_size : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
       upload_file(io, storage_location: location, custom_metadata: metadata, maximum_file_size_in_bytes: max_size)
     end
 
@@ -136,7 +136,7 @@ module Gemma
         \{% end %}
       end
 
-      protected def size_limit_for_upload : Int64?
+      def size_limit_for_upload : (Int64 | UInt64)?
         \{% if @type.methods.any? { |candidate| candidate.name == "max_size" } && !@type.methods.any? { |candidate| candidate.name == "maximum_file_size_in_bytes" } %}
           max_size()
         \{% else %}
@@ -173,7 +173,7 @@ module Gemma
       read_custom_metadata_from(first_bytes_of_file, metadata)
     end
 
-    protected def size_limit_for_upload : Int64?
+    def size_limit_for_upload : (Int64 | UInt64)?
       maximum_file_size_in_bytes()
     end
 

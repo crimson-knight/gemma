@@ -99,6 +99,17 @@ saved.remove_document(saved.list_of_documents.first)
 saved.save!
 ```
 
+A blank upload keeps the avatar. Use `remove_avatar` to clear it. If a
+concurrent edit changed the same attachment, `save` returns `false` and
+`errors[:avatar]` says “was changed by someone else; reload and try again”.
+Reload discards the draft. Use `clone` for an independent draft of this row
+and `dup` for a new row with its own files.
+
+At app start and daily, call `Gemma.delete_files_older_than(2.days)` on
+temporary Memory or FileSystem storage. Choose an age longer than a form
+can stay open. S3 serves only recognized PNG, JPEG, GIF and WebP inline.
+All other files download as `application/octet-stream`.
+
 To run the same workflow from the Gemma checkout, use
 `crystal-alpha run examples/grant_usage.cr`. It creates its own in-memory
 database and verifies that both files stay available until the removal commits.

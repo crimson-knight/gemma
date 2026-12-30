@@ -85,8 +85,8 @@ size of uploads and stores them under a directory:
 
 ```crystal
 class AvatarUploader < Gemma::Uploader
-  def maximum_file_size_in_bytes : Int64?
-    5_000_000_i64
+  def maximum_file_size_in_bytes : UInt64?
+    5_000_000_u64
   end
 
   def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
@@ -162,6 +162,11 @@ or seconds) to change that:
 storage.url_of_file_at("photo.jpg", expires_in: 1.hour)
 ```
 
+Gemma checks the bytes before signing the upload. S3 serves recognized PNG,
+JPEG, GIF and WebP inline. It sends everything else, including SVG and PDF,
+as an attachment with type `application/octet-stream`. Signed links last
+from 1 through 604,800 seconds.
+
 ### ORM usage example
 
 #### Grant
@@ -225,22 +230,36 @@ What happens when:
   `Gemma::TemporaryFileReference` from a re-rendered form) uploads to the cache
   only. A reference is accepted only for a file the cache holds, and its size
   and type are read again from the bytes.
-- **Saving** promotes the cached file to the store in `before_save` and
+- **Saving** promotes the cached file inside the save transaction and
   writes the column in the same statement.
-- **After the save commits**, the replaced file, removed files and the cached
-  copy are deleted. If the save rolls back, or a callback raises, the
+- **After the outer transaction commits**, Gemma deletes replaced files,
+  removed files and temporary copies it owns. If the save rolls back, or a callback raises, the
   promoted file is deleted and the stored one is kept.
 - **`remove_document(file)`, `remove_all_documents`, `user.remove_avatar`** change
-  only the record; files are deleted after the next save commits.
+  the record. Saved files remain until the outer commit.
 - **Destroying** deletes the stored files after the destroy commits.
 - **Setting `avatar_data` directly** is refused at save, because it would
   skip the checks assignment makes.
 
 A cached reference works like a bearer token: whoever holds its id can
 attach that cached file. The ids are 128 random bits, so keep them in the
-form that uploaded the file and out of logs and URLs. Files cached for a form
-that is never saved stay in the cache; expire them with a storage lifecycle
-rule on the cache prefix.
+form that uploaded the file and out of logs and URLs. A form can reuse its temporary reference until cleanup.
+
+At app start and daily, call `Gemma.delete_files_older_than(2.days)` with
+an age longer than a form or a retry can stay open. Memory and FileSystem
+return the number of older temporary files deleted. Disk cleanup skips
+symbolic links. For S3 temporary storage, set a bucket lifecycle rule.
+
+A blank string or an empty file field keeps the attachment. Call
+`user.remove_avatar` to clear it. If another writer changed that attachment
+since the row was loaded, `save` returns `false`. The message in
+`user.errors[:avatar]` is “was changed by someone else; reload and try again”.
+Show the conflict before calling `reload`, which discards pending edits.
+A rollback keeps edits available for another save.
+
+Use `dup` for a new record with its own files. It copies bytes to temporary
+storage, so it can perform I/O and raise. Use `clone` for another draft of
+the same row. Each draft can be edited independently.
 
 Validators (`validates_attached_file_presence_of`, `_size_of`, `_type_of`,
 `_dimensions_of`, `_count_of`) are Grant rules and take `on:`, `if:`,
@@ -283,7 +302,7 @@ class ImageUploader < Gemma::Uploader
 end
 
 image = ImageUploader.upload_to_storage_named("permanent", file)
-image.width_in_pixels      # => 300 (Int32?)
+image.width_in_pixels      # => 300 (UInt32?)
 image.height_in_pixels     # => 300
 image.dimensions_in_pixels # => {300, 300}
 ```

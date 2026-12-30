@@ -55,7 +55,7 @@ module Gemma
     end
 
     # Size in bytes, counted while the file was stored.
-    def size_in_bytes : Int64?
+    def size_in_bytes : UInt64?
       metadata.size_in_bytes
     end
 
@@ -66,17 +66,17 @@ module Gemma
 
     # Image width_in_pixels in pixels, read from the file's header (with the
     # `RecordImageDimensions` plugin).
-    def width_in_pixels : Int32?
+    def width_in_pixels : UInt32?
       metadata.width_in_pixels
     end
 
     # Image height_in_pixels in pixels, read from the file's header.
-    def height_in_pixels : Int32?
+    def height_in_pixels : UInt32?
       metadata.height_in_pixels
     end
 
     # `{width_in_pixels, height_in_pixels}` when both are known.
-    def dimensions_in_pixels : {Int32, Int32}?
+    def dimensions_in_pixels : {UInt32, UInt32}?
       metadata.dimensions_in_pixels
     end
 
@@ -91,7 +91,7 @@ module Gemma
       if !result && (original_filename = self.original_filename)
         result = File.extname(original_filename)[1..-1]?
       end
-      result.try(&.downcase)
+      result.downcase if result && Filename.safe_extension?(result)
     end
 
     # Opens the file on its storage. The caller closes the returned IO.
@@ -123,8 +123,7 @@ module Gemma
         copy_contents_to(tempfile)
         tempfile.rewind
       rescue error
-        tempfile.delete
-        tempfile.close
+        Gemma.remove_temporary_file(tempfile)
         raise error
       end
       tempfile
@@ -137,8 +136,7 @@ module Gemma
       begin
         yield tempfile
       ensure
-        tempfile.close
-        tempfile.delete
+        Gemma.remove_temporary_file(tempfile)
       end
     end
 
@@ -184,6 +182,8 @@ module Gemma
 
     # Two uploaded files are equal when they name the same file: the same storage_location
     # on the same storage.
+    def_hash storage_name, storage_location
+
     def ==(other : StoredFile) : Bool
       storage_location == other.storage_location && storage_name == other.storage_name
     end

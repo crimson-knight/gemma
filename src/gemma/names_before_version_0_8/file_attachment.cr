@@ -57,7 +57,7 @@ module Gemma
 
     @[Deprecated("Use `store_permanently_and_delete_replaced_file` instead")]
     def destroy_previous
-      delete_replaced_file
+      store_permanently_and_delete_replaced_file
     end
 
     @[Deprecated("Use `delete_attached_file_from_storage` instead")]
@@ -167,11 +167,11 @@ module Gemma
     end
 
     private def attach_cached_before_version_0_8(value, **options)
+      return attached_file if FileAttachment.empty_form_field?(value)
       if value.is_a?(TemporaryFileReference) || value.is_a?(String) || value.is_a?(Hash) || value.is_a?(StoredFile)
         attach_temporary_file_from_reference(value)
       else
-        stored = self.class.uploader_for_attached_files.new(@temporary_storage_name).upload_before_version_0_8(value, **options) if value
-        replace_attached_file_with(stored)
+        attach_previous_upload(value, **options)
       end
     end
 
@@ -184,6 +184,16 @@ module Gemma
     @[Deprecated("Use `upload_to_storage_named` instead")]
     def upload(io, storage : String = @permanent_storage_name, **options)
       self.class.uploader_for_attached_files.new(storage).upload_before_version_0_8(io, **options)
+    end
+
+    private def attach_previous_upload(value, *, location : String? = nil, metadata : Hash(String, String)? = nil, max_size : Int64? = nil, **options) : StoredFile?
+      return replace_attached_file_with(nil) if value.nil?
+      limit = max_size || self.class.uploader_for_attached_files.new(@temporary_storage_name).size_limit_for_upload
+      if value.is_a?(IO)
+        attach_new_upload(value, storage_location: location, custom_metadata: metadata, maximum_file_size_in_bytes: limit, original_filename: options[:filename]?, content_type_declared_by_client: options[:declared_content_type]?)
+      else
+        attach_new_upload(value, storage_location: location, custom_metadata: metadata, maximum_file_size_in_bytes: limit)
+      end
     end
 
     private def move_previous_upload(storage_name : String, *, location : String? = nil, max_size : Int64? = nil) : StoredFile?
@@ -236,7 +246,7 @@ module Gemma
 
     @[Deprecated("Use `an application-owned Hash(String, String)` instead")]
     def context
-      @context_before_version_0_8 ||= Hash(String, String).new
+      upload_context
     end
   end
 

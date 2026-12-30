@@ -14,8 +14,8 @@ describe "dims probe" do
 
       Gemma.configure { |config| config.permanent_storage = Gemma::Storage::Memory.new }
       file = AvatarUploader.upload_to_storage_named("permanent", File.open("spec/support/300x300.png"))
-      width : Int32? = file.metadata.width_in_pixels
-      height : Int32? = file.metadata.height_in_pixels
+      width : UInt32? = file.metadata.width_in_pixels
+      height : UInt32? = file.metadata.height_in_pixels
       exit(width == 300 && height == 300 ? 0 : 1)
       CRYSTAL
 

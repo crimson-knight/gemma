@@ -35,17 +35,26 @@ module Gemma
   # refused while streaming instead of after it is stored.
   # :nodoc:
   class SizeLimitedIO < IO
-    getter bytes_read : Int64 = 0_i64
+    getter bytes_read : UInt64 = 0_u64
+    @limit : UInt64?
 
-    def initialize(@source : IO, @limit : Int64?)
+    def initialize(@source : IO, limit : (Int64 | UInt64)?)
+      raise ArgumentError.new("maximum_file_size_in_bytes must be nonnegative") if limit && limit < 0
+      @limit = limit.try(&.to_u64)
     end
 
     def read(slice : Bytes) : Int32
+      limit = @limit
+      if limit
+        remaining = limit - @bytes_read
+        # Probe for EOF at the limit. Add one only after bounding by the slice.
+        slice = slice[0, remaining.to_i32 + 1] if remaining < slice.size
+      end
       count = @source.read(slice)
-      @bytes_read += count
-      if (limit = @limit) && @bytes_read > limit
+      if limit && count > limit - @bytes_read
         raise FileExceedsMaximumSizeError.new("the file is larger than the #{limit}-byte limit")
       end
+      @bytes_read += count.to_u64
       count
     end
 

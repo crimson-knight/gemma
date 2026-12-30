@@ -62,32 +62,69 @@ module Gemma
         end
       end
 
-      # Streams *file_contents* into the file at *storage_location*, creating directories as needed.
+      # Counts regular files removed without following links.
+      def delete_files_modified_before(cutoff : Time) : UInt64
+        return 0_u64 unless does_subdirectory_stay_inside_directory?
+        remove_expired_files(absolute_storage_directory, cutoff)
+      end
+
+      private def remove_expired_files(folder : String, cutoff : Time) : UInt64
+        count = 0_u64
+        return count if File.symlink?(folder)
+        Dir.each_child(folder) do |child|
+          path = File.join(folder, child)
+          next unless info = File.info?(path, follow_symlinks: false)
+          if info.directory?
+            count += remove_expired_files(path, cutoff)
+          elsif info.file? && info.modification_time < cutoff && File.delete?(path)
+            count += 1
+          end
+        end
+        count
+      rescue File::NotFoundError
+        count || 0_u64
+      end
+
+      # Retries the open only. Once copying starts the input may not rewind.
       def write_file(file_contents : IO, storage_location : String, metadata : FileMetadata = FileMetadata.new) : Nil
-        file_path = prepare_path_for_write(storage_location)
-        # Write beside the target and rename over it, so a failed upload
-        # (an IO error, or `Gemma::FileExceedsMaximumSizeError` mid-stream) leaves any
-        # existing file untouched and never exposes a partial one.
-        staging_path = "#{file_path}.#{Random::Secure.hex(8)}.gemma-upload"
+        file_path, staging = open_staging_file(storage_location)
         begin
-          File.write(staging_path, file_contents, perm: file_permissions)
-          File.rename(staging_path, file_path)
+          begin
+            IO.copy(file_contents, staging)
+          ensure
+            staging.close
+          end
+          File.rename(staging.path, file_path)
         rescue error
-          File.delete?(staging_path)
+          File.delete?(staging.path)
           raise error
         end
       end
 
+      private def open_staging_file(storage_location : String) : {String, File}
+        3.times do |attempt|
+          destination = prepare_path_for_write(storage_location)
+          staging = "#{destination}.#{Random::Secure.hex(8)}.gemma-upload"
+          return {destination, File.open(staging, "wb", perm: file_permissions)}
+        rescue error : File::NotFoundError | InvalidStorageLocationError
+          raise error unless error.is_a?(File::NotFoundError) || error.cause.is_a?(File::NotFoundError)
+          raise error if attempt == 2
+        end
+        raise FileNotFoundInStorageError.new("could not create the folder for #{storage_location.inspect}")
+      end
+
       # Opens the file at *storage_location* for reading.
       def open_file_for_reading(storage_location : String) : IO
-        File.open(absolute_path_of_file_at(storage_location), mode: "rb")
+        path = absolute_path_of_file_at(storage_location)
+        raise FileNotFoundInStorageError.new("file #{storage_location.inspect} not found on storage") unless File.info(path).file?
+        File.open(path, mode: "rb")
       rescue error : File::NotFoundError
         raise Gemma::FileNotFoundInStorageError.new("file #{storage_location.inspect} not found on storage", cause: error)
       end
 
       # Returns true if the file exists on the filesystem.
       def does_file_exist_at?(storage_location : String) : Bool
-        File.exists?(absolute_path_of_file_at(storage_location))
+        File.file?(absolute_path_of_file_at(storage_location))
       end
 
       # Returns the absolute path of the file at *storage_location*, which is always inside
@@ -96,10 +133,7 @@ module Gemma
       # symlink.
       def absolute_path_of_file_at(storage_location : String) : String
         root = Path[absolute_storage_directory]
-        if storage_location.empty? || storage_location.includes?('\0') || Path[storage_location].absolute?
-          raise InvalidStorageLocationError.new("location #{storage_location.inspect} is not a relative path")
-        end
-
+        validate_storage_location(storage_location)
         resolved = root.join(storage_location).normalize
         unless resolved.parents.includes?(root)
           raise InvalidStorageLocationError.new("location #{storage_location.inspect} resolves outside the storage directory")
@@ -161,9 +195,14 @@ module Gemma
         # file's own directory upward.
         Path[file_path].parents.reverse_each do |directory_path|
           break unless directory_path.parents.includes?(root)
-          break unless Dir.exists?(directory_path) && Dir.empty?(directory_path)
-
-          Dir.delete(directory_path)
+          begin
+            break unless Dir.empty?(directory_path)
+            Dir.delete(directory_path)
+          rescue error : File::Error
+            # Another writer can remove the folder or fill it between calls.
+            break unless Dir.exists?(directory_path) && Dir.empty?(directory_path)
+            raise error
+          end
         end
       end
 

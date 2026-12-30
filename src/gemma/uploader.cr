@@ -7,7 +7,7 @@ module Gemma
   # class AvatarUploader < Gemma::Uploader
   #   include Gemma::UploaderFeatures::RecordImageDimensions
   #
-  #   def maximum_file_size_in_bytes : Int64?
+  #   def maximum_file_size_in_bytes : (Int64 | UInt64)?
   #     5_000_000_i64
   #   end
   # end
@@ -51,12 +51,12 @@ module Gemma
     #
     # ```
     # class AvatarUploader < Gemma::Uploader
-    #   def maximum_file_size_in_bytes : Int64?
+    #   def maximum_file_size_in_bytes : (Int64 | UInt64)?
     #     5_000_000_i64
     #   end
     # end
     # ```
-    def maximum_file_size_in_bytes : Int64?
+    def maximum_file_size_in_bytes : (Int64 | UInt64)?
       nil
     end
 
@@ -81,9 +81,13 @@ module Gemma
     # uploader.upload_file(file_contents)
     # uploader.upload_file(file_contents, original_filename: "photo.jpg", custom_metadata: {"album" => "trips"})
     # ```
-    def upload_file(file_contents : IO, *, storage_location : String? = nil, original_filename : String? = nil, content_type_declared_by_client : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : Int64? = size_limit_for_upload) : StoredFile
-      original_filename_given_by_client = original_filename || Gemma.original_filename_given_by_client(file_contents)
-      first_bytes_of_file = Gemma.read_first_bytes_of(file_contents, NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
+    def upload_file(file_contents : IO, *, storage_location : String? = nil, original_filename : String? = nil, content_type_declared_by_client : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
+      upload_stream(file_contents, storage_location, original_filename || Gemma.original_filename_given_by_client(file_contents), content_type_declared_by_client, custom_metadata, maximum_file_size_in_bytes)
+    end
+
+    private def upload_stream(file_contents : IO, storage_location : String?, original_filename_given_by_client : String?, content_type_declared_by_client : String?, custom_metadata : Hash(String, String)?, maximum_file_size_in_bytes : (Int64 | UInt64)?) : StoredFile
+      body = SizeLimitedIO.new(file_contents, maximum_file_size_in_bytes)
+      first_bytes_of_file = Gemma.read_first_bytes_of(body, NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
       client_metadata = FileMetadata.new(original_filename: Filename.remove_unsafe_characters_from(original_filename_given_by_client))
       declared = content_type_declared_by_client || Gemma.content_type_declared_by_client(file_contents)
       if declared && (media_type_without_parameters = Gemma.media_type_without_parameters(declared))
@@ -91,16 +95,16 @@ module Gemma
       end
       client_metadata = merge_caller_metadata(client_metadata, custom_metadata)
       extracted = analyze(first_bytes_of_file, client_metadata)
-      store_stream(ReplayFirstBytesThenRestIO.new(first_bytes_of_file, file_contents), storage_location || location_for_upload(extracted), extracted, maximum_file_size_in_bytes)
+      store_stream(ReplayFirstBytesThenRestIO.new(first_bytes_of_file, body), storage_location || unique_location_for_upload(extracted), extracted, body)
     end
 
     # Copies *file_contents* (a file on another storage) to this uploader's
     # storage. Its bytes are analyzed again, as for any upload; only its
     # original filename and custom fields carry over.
-    def upload_file(file_contents : StoredFile, *, storage_location : String? = nil, maximum_file_size_in_bytes : Int64? = size_limit_for_upload) : StoredFile
+    def upload_file(file_contents : StoredFile, *, storage_location : String? = nil, maximum_file_size_in_bytes : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
       source_io = file_contents.storage_holding_this_file.open_file_for_reading(file_contents.storage_location)
       begin
-        upload_file(source_io, storage_location: storage_location, original_filename: file_contents.original_filename, custom_metadata: file_contents.metadata.custom_metadata, maximum_file_size_in_bytes: maximum_file_size_in_bytes)
+        upload_stream(source_io, storage_location, file_contents.original_filename, nil, file_contents.metadata.custom_metadata, maximum_file_size_in_bytes)
       ensure
         source_io.close
       end
@@ -109,8 +113,8 @@ module Gemma
     # Uploads a multipart part: anything shaped like `Amber::Router::File`
     # (`#file`, `#filename`, `#headers`). The client's original filename
     # and `Content-Type` come from the part, not from the tempfile's name.
-    def upload_file(file_contents, *, storage_location : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : Int64? = size_limit_for_upload) : StoredFile
-      upload_file(file_contents.file, storage_location: storage_location, original_filename: file_contents.filename, content_type_declared_by_client: file_contents.headers["Content-Type"]?, custom_metadata: custom_metadata, maximum_file_size_in_bytes: maximum_file_size_in_bytes)
+    def upload_file(file_contents, *, storage_location : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : (Int64 | UInt64)? = size_limit_for_upload) : StoredFile
+      upload_stream(file_contents.file, storage_location, file_contents.filename, file_contents.headers["Content-Type"]?, custom_metadata, maximum_file_size_in_bytes)
     end
 
     # Returns the metadata of the file already stored at *storage_location* on this
@@ -119,9 +123,11 @@ module Gemma
     def read_metadata_of_file_stored_at(storage_location : String, original_filename : String? = nil) : FileMetadata
       stored_io = storage_written_to.open_file_for_reading(storage_location)
       begin
-        first_bytes_of_file = Gemma.read_first_bytes_of(stored_io, NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
+        body = SizeLimitedIO.new(stored_io, size_limit_for_upload)
+        first_bytes_of_file = Gemma.read_first_bytes_of(body, NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
         metadata = analyze(first_bytes_of_file, FileMetadata.new(original_filename: Filename.remove_unsafe_characters_from(original_filename)))
-        metadata.size_in_bytes = first_bytes_of_file.size.to_i64 + count_remaining_bytes(stored_io)
+        drain_remaining_bytes(body)
+        metadata.size_in_bytes = body.bytes_read
         metadata
       ensure
         stored_io.close
@@ -175,13 +181,23 @@ module Gemma
       FileTypeDetection::DetectMimeTypeFromFirstBytes.mime_type(first_bytes_of_file)
     end
 
-    private def store_stream(file_contents : IO, storage_location : String, metadata : FileMetadata, maximum_file_size_in_bytes : Int64?) : StoredFile
-      body = SizeLimitedIO.new(file_contents, maximum_file_size_in_bytes)
+    # The built-in generator already supplies a random part. Give custom
+    # names the same protection, including simultaneous writes to one stem.
+    private def unique_location_for_upload(metadata : FileMetadata) : String
+      proposed = location_for_upload(metadata)
+      {% unless @type.methods.any? { |method| ["generate_location", "generate_storage_location_for", "generate_uid", "generate_random_file_name"].includes?(method.name.stringify) } && @type != Gemma::Uploader %}
+        return proposed
+      {% end %}
+      extension = File.extname(proposed)
+      "#{proposed.chomp(extension)}-#{Random::Secure.hex(16)}#{extension}"
+    end
+
+    private def store_stream(file_contents : IO, storage_location : String, metadata : FileMetadata, body : SizeLimitedIO) : StoredFile
       # A storage writes nothing at *storage_location* when its write raises (see
       # `Storage::Base#write_file`), so a `FileExceedsMaximumSizeError` needs no cleanup here.
       # Deleting by storage_location could remove a file another writer stored there
       # in the meantime.
-      storage_written_to.write_file(body, storage_location, metadata)
+      storage_written_to.write_file(file_contents, storage_location, metadata)
 
       stored_metadata = metadata
       stored_metadata.custom_metadata = metadata.custom_metadata.dup
@@ -195,7 +211,7 @@ module Gemma
       return metadata unless caller_metadata
 
       caller_metadata.each do |key, value|
-        if key == "filename"
+        if key == "filename" && !metadata.original_filename
           metadata.original_filename = Filename.remove_unsafe_characters_from(value)
         elsif FileMetadata::LIST_OF_KEYS_READ_FROM_THE_FILE.includes?(key)
           Log.debug { "ignored caller metadata #{key.inspect}: Gemma reads it from the file" }
@@ -215,7 +231,7 @@ module Gemma
       return unless mime_type
 
       client_extension = metadata.original_filename.try { |name| File.extname(name).lchop('.').downcase }
-      if client_extension && client_extension.matches?(/\A[a-z0-9]{1,10}\z/) && FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_matches?(client_extension, mime_type)
+      if client_extension && Filename.safe_extension?(client_extension) && FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_matches?(client_extension, mime_type)
         client_extension
       else
         FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_for(mime_type)
@@ -237,18 +253,15 @@ module Gemma
         if FileMetadata::LIST_OF_KEYS_READ_FROM_THE_FILE.includes?(key)
           Log.warn { "#{self.class}#read_custom_metadata_from returned #{key.inspect}, which Gemma reads from the file; ignored" }
         else
-          metadata.custom_metadata[key] = value
+          metadata.custom_metadata[key] ||= value
         end
       end
     end
 
-    private def count_remaining_bytes(file_contents : IO) : Int64
+    private def drain_remaining_bytes(file_contents : IO) : Nil
       buffer = Bytes.new(64 * 1024)
-      total = 0_i64
-      while (count = file_contents.read(buffer)) > 0
-        total += count
+      while file_contents.read(buffer) > 0
       end
-      total
     end
   end
 end
