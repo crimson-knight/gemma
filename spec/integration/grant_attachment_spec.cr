@@ -1,5 +1,33 @@
 require "../grant_helper"
 
+class IntegrationPacket < Grant::Base
+  connection sqlite
+  table integration_packets
+  column id : Int64, primary: true
+
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
+
+  has_many_attached_files :list_of_documents
+  has_many_attached_files :collection_of_photos
+  has_many_attached_files :array_of_files, name_of_one_file: upload
+  has_many_attached_files :list_of_x
+  has_many_attached_files :list_of_s
+  has_many_attached_files :list_of_
+  has_many_attached_files :listing
+  validates_attached_file_count_of :list_of_documents, maximum_number_of_files: 1
+end
+
+IntegrationPacket.adapter.open do |database|
+  database.exec <<-SQL
+    CREATE TABLE integration_packets (
+      id INTEGER PRIMARY KEY, list_of_documents_data TEXT, collection_of_photos_data TEXT,
+      array_of_files_data TEXT, list_of_x_data TEXT, list_of_s_data TEXT,
+      list_of__data TEXT, listing_data TEXT
+    )
+    SQL
+end
+
 private def avatar_io : FakeIO
   fakeio("avatar content", filename: "avatar.jpg")
 end
@@ -90,6 +118,70 @@ describe "Gemma::Grant::ModelWithAttachedFiles on a real Grant model" do
   end
 
   describe "has_many_attached_files" do
+    it "keeps list_of_documents on disk and uses documents for the helpers" do
+      packet = IntegrationPacket.new
+      packet.have_documents_changed?.should be_false
+      packet.list_of_documents = [image_io(1)]
+      packet.have_documents_changed?.should be_true
+      packet.add_document(image_io(2))
+      packet.valid?.should be_false
+      packet.remove_document(packet.list_of_documents.first)
+      packet.save.should be_true
+      packet.reload.list_of_documents.first.original_filename.should eq("image2.jpg")
+      packet.list_of_documents_data.should eq(packet.list_of_documents)
+      packet.have_documents_changed?.should be_false
+      packet.remove_all_documents
+      packet.list_of_documents.should be_empty
+      packet.responds_to?(:list_of_list_of_documents).should be_false
+      packet.responds_to?(:list_of_list_of_documents=).should be_false
+    end
+
+    it "keeps collection_of_ and array_of_ and honors the explicit singular" do
+      packet = IntegrationPacket.new
+      packet.collection_of_photos = [image_io(1)]
+      packet.array_of_files = [image_io(2)]
+      packet.add_photo(image_io(3))
+      packet.add_upload(image_io(4))
+      packet.remove_photo(packet.collection_of_photos.first)
+      packet.remove_upload(packet.array_of_files.first)
+      packet.have_photos_changed?.should be_true
+      packet.have_files_changed?.should be_true
+      packet.collection_of_photos.first.original_filename.should eq("image3.jpg")
+      packet.array_of_files.first.original_filename.should eq("image4.jpg")
+      packet.remove_all_photos
+      packet.remove_all_files
+      packet.collection_of_photos.should be_empty
+      packet.array_of_files.should be_empty
+    end
+
+    it "keeps list_of_x with a one-letter suffix" do
+      packet = IntegrationPacket.new
+      packet.list_of_x = [image_io(1)]
+      packet.remove_x(packet.list_of_x.first)
+      packet.list_of_x.should be_empty
+      packet.add_x(image_io(2))
+      packet.list_of_x.size.should eq(1)
+      packet.responds_to?(:list_of_list_of_x).should be_false
+      packet.add_s(image_io(3))
+      packet.list_of_s.size.should eq(1)
+    end
+
+    it "requires a word after the prefix" do
+      packet = IntegrationPacket.new
+      packet.list_of_list_of_ = [image_io(1)]
+      packet.remove_list_of_(packet.list_of_list_of_.first)
+      packet.list_of_list_of_.should be_empty
+    end
+
+    it "adds list_of_ to listing" do
+      packet = IntegrationPacket.new
+      packet.list_of_listing = [image_io(1)]
+      packet.remove_listing(packet.list_of_listing.first)
+      packet.list_of_listing.should be_empty
+      packet.add_listing(image_io(2))
+      packet.list_of_listing.size.should eq(1)
+    end
+
     it "accepts an array of IO objects" do
       post = IntegrationPost.new(title: "Test Post")
       post.list_of_images = [image_io(1), image_io(2)]

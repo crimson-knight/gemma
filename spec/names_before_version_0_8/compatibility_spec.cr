@@ -37,6 +37,7 @@ private def migration_declarations(paths : Array(String)) : String
   end.join("\n")
   source = source.gsub(/getter\? (\w+)/) { |attribute| "#{attribute}?" }
   source = source.gsub("{{ singular.id }}", "document").gsub("{{ name_of_one_file }}", "document")
+  source = source.gsub("{{ collection_name }}", "list_of_documents").gsub("{{ plural }}", "documents")
   source.gsub("{{ attachment_name.id }}", "photo") + source.gsub("{{ attachment_name.id }}", "documents")
 end
 

@@ -41,31 +41,45 @@ module Gemma
       end
 
       # :nodoc:
-      macro support_previous_list_names(attachment_name, singular)
-        @[Deprecated("Use `list_of_{{ attachment_name.id }}` instead")]
-        def {{ attachment_name.id }} : Array(Gemma::StoredFile)
-          list_of_{{ attachment_name.id }}
-        end
+      macro support_previous_list_names(attachment_name, collection_name, plural, singular, previous_singular)
+        {% if attachment_name.id != collection_name.id %}
+          @[Deprecated("Use `{{ collection_name.id }}` instead")]
+          def {{ attachment_name.id }} : Array(Gemma::StoredFile)
+            {{ collection_name.id }}
+          end
 
-        @[Deprecated("Use `list_of_{{ attachment_name.id }}=` instead")]
-        def {{ attachment_name.id }}=(values : Array(Input)) : Nil forall Input
-          self.list_of_{{ attachment_name.id }} = values
-        end
+          @[Deprecated("Use `{{ collection_name.id }}=` instead")]
+          def {{ attachment_name.id }}=(values : Array(Input)) : Nil forall Input
+            self.{{ collection_name.id }} = values
+          end
+        {% end %}
 
-        @[Deprecated("Use `remove_all_{{ attachment_name.id }}` instead")]
+        @[Deprecated("Use `remove_all_{{ plural.id }}` instead")]
         def clear_{{ attachment_name.id }} : Nil
-          remove_all_{{ attachment_name.id }}
+          remove_all_{{ plural.id }}
         end
 
-        @[Deprecated("Use `have_{{ attachment_name.id }}_changed?` instead")]
+        @[Deprecated("Use `have_{{ plural.id }}_changed?` instead")]
         def {{ attachment_name.id }}_changed? : Bool
-          have_{{ attachment_name.id }}_changed?
+          have_{{ plural.id }}_changed?
         end
 
-        @[Deprecated("Use `add_{{ singular.id }}(file:)` instead")]
-        def add_{{ singular.id }}(*, value : Input) : Nil forall Input
-          add_{{ singular.id }}(value)
-        end
+        {% if previous_singular.id == singular.id %}
+          @[Deprecated("Use `add_{{ singular.id }}(file:)` instead")]
+          def add_{{ singular.id }}(*, value : Input) : Nil forall Input
+            add_{{ singular.id }}(value)
+          end
+        {% else %}
+          @[Deprecated("Use `add_{{ singular.id }}(file:)` instead")]
+          def add_{{ previous_singular.id }}(value : Input) : Nil forall Input
+            add_{{ singular.id }}(value)
+          end
+
+          @[Deprecated("Use `remove_{{ singular.id }}` instead")]
+          def remove_{{ previous_singular.id }}(file : Gemma::StoredFile) : Nil
+            remove_{{ singular.id }}(file)
+          end
+        {% end %}
       end
     end
 

@@ -38,11 +38,13 @@ Configure the storages once at boot (in an Amber app,
 
 ```crystal
 Gemma.configure do |config|
-  config.temporary_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "temporary")
-  config.permanent_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "permanent")
+  config.temporary_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "cache")
+  config.permanent_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "store")
 end
 ```
 
+Here `temporary` and `permanent` are storage roles. A URL of `/store/photo.jpg`
+points to `uploads/store/photo.jpg` on disk. Keep `uploads/cache` private.
 With `subdirectory: nil`, `url_of_file_at` returns the encoded absolute
 filesystem path for server use only. Keep it out of pages and API responses.
 For a public address, configure a subdirectory that your server serves.
@@ -58,7 +60,7 @@ the bytes:
 stored_file = Gemma.upload_to_storage_named("permanent", file)
 stored_file.size_in_bytes      # => 753
 stored_file.mime_type # => "image/png"
-stored_file.url       # => "/permanent/0f1e...a9.png"
+stored_file.url       # => "/store/0f1e...a9.png"
 ```
 
 The client's filename and custom fields can be passed; Gemma sanitizes the
@@ -286,6 +288,10 @@ Validators (`validates_attached_file_presence_of`, `_size_of`, `_type_of`,
 `unless:` and `strict:`. A file whose size, type or dimensions Gemma could
 not read fails the rule that needs them.
 
+`has_many_attached_files :list_of_documents` keeps `list_of_documents` and
+`list_of_documents=` and stores file references in `list_of_documents_data`.
+The same rule applies to `collection_of_` and `array_of_`. Helpers use the
+words after the prefix, as in `add_document` and `remove_all_documents`.
 `has_many_attached_files :documents, name_of_one_file: document_file` names the helpers
 `add_document_file` and `remove_document_file`.
 

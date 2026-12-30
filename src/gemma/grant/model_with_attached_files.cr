@@ -260,12 +260,18 @@ module Gemma
         end
       end
 
-      # *name_of_one_file* names the single-file helpers (`add_<name_of_one_file>`,
-      # `remove_<name_of_one_file>`); by default it is *attachment_name* without a trailing "s".
+      # Keeps the declared column and validation field. Only an unprefixed
+      # collection gains `list_of_`. Helpers use the words after the prefix,
+      # dropping a final "s" for one file unless *name_of_one_file* is given.
       macro has_many_attached_files(attachment_name, uploaded_with = Gemma::Uploader, name_of_one_file = nil, temporary_storage_name = "temporary", permanent_storage_name = "permanent")
         {% state = "_#{attachment_name.id}_attachments".id %}
         {% column = "#{attachment_name.id}_data".id %}
-        {% name_of_one_file = (name_of_one_file || attachment_name.id.stringify.gsub(/s$/, "")).id %}
+        {% suffix = attachment_name.id.stringify.gsub(/^(list|collection|array)_of_/, "") %}
+        {% plural = suffix == "" ? attachment_name.id : suffix.id %}
+        {% collection_name = plural == attachment_name.id ? "list_of_#{plural}".id : attachment_name.id %}
+        {% singular = plural.stringify.gsub(/s$/, "") %}
+        {% previous_singular = (name_of_one_file || attachment_name.id.stringify.gsub(/s$/, "")).id %}
+        {% name_of_one_file = (name_of_one_file || (singular == "" ? plural : singular)).id %}
 
         column {{ column }} : Array(Gemma::StoredFile)?, converter: Gemma::Grant::ConvertListOfAttachedFilesForDatabaseColumn, column_type: "TEXT"
 
@@ -280,12 +286,12 @@ module Gemma
 
         # Replaces every {{ attachment_name.id }} with *list_of_files* (uploads or cached
         # references). The old files are deleted after the save commits.
-        def list_of_{{ attachment_name.id }}=(list_of_files : Array(Input)) : Nil forall Input
+        def {{ collection_name }}=(list_of_files : Array(Input)) : Nil forall Input
           {{ state }}.replace_all_files_with(list_of_files)
         end
 
         # Returns the current files in attachment order.
-        def list_of_{{ attachment_name.id }} : Array(Gemma::StoredFile)
+        def {{ collection_name }} : Array(Gemma::StoredFile)
           {{ state }}.list_of_files
         end
 
@@ -301,27 +307,27 @@ module Gemma
         end
 
         # Empties the list. The files are deleted after the save commits.
-        def remove_all_{{ attachment_name.id }} : Nil
+        def remove_all_{{ plural }} : Nil
           {{ state }}.remove_all_files
         end
 
         # Returns whether the file list has unsaved changes.
-        def have_{{ attachment_name.id }}_changed? : Bool
+        def have_{{ plural }}_changed? : Bool
           {{ state }}.has_changed?
         end
 
         # :nodoc:
         def _gemma_files_for_{{ attachment_name.id }} : Array(Gemma::StoredFile)
-          list_of_{{ attachment_name.id }}
+          {{ collection_name }}
         end
 
-        support_previous_list_names({{ attachment_name }}, {{ name_of_one_file }})
+        support_previous_list_names({{ attachment_name }}, {{ collection_name }}, {{ plural }}, {{ name_of_one_file }}, {{ previous_singular.stringify }})
 
         after_find { {{ state }} }
         private def _prepare_{{ state }}(list_of_undo_actions : Array(Proc(Nil))) : Nil
           attachment = {{ state }}
           unless ({{ column }} || [] of Gemma::StoredFile).to_json == attachment.expected_column.to_json
-            abort!("{{ column }} was set directly; use list_of_{{ attachment_name.id }}=, add_{{ name_of_one_file }} or remove_{{ name_of_one_file }} instead")
+            abort!("{{ column }} was set directly; use {{ collection_name }}=, add_{{ name_of_one_file }} or remove_{{ name_of_one_file }} instead")
           end
           return unless attachment.has_changed?
 
