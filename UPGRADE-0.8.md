@@ -1,5 +1,7 @@
 # Upgrading Gemma to 0.8.0
 
+The old public names work with a deprecation warning throughout 0.8 and later 0.x versions. Gemma removes them in 1.0.0. Update the calls below before upgrading to 1.0. Crystal 1.22.3 accepts the old enum members silently, including symbol arguments. These are `VirtualHosted`, `Path`, `MagicBytes`, `File`, `Mime`, `ContentType`, `Header` and `Identify`. Use the new values in the table.
+
 ## Configure storage
 
 Assign the two common adapters directly. Register a third adapter with `register_additional_storage_named`. The names `temporary`, `permanent`, `cache` and `store` belong to the two built-in roles. Registering any of them raises `ArgumentError`. Keep the directories, bucket names and prefixes you already use so existing files remain reachable.
@@ -12,6 +14,86 @@ New files use `temporary` and `permanent` in the existing `storage_key` field. G
 
 Use `remove_photo` to clear a picture explicitly. Assigning `nil` still clears it. For a client reference, call `attach_temporary_file_from_reference`. For new contents, call `attach_new_upload`. To keep the upload, call `store_permanently_and_delete_replaced_file`. The table also lists the single spelling for each operation that previously had two names.
 
+## Before and after
+
+### Settings
+
+```crystal
+# Before
+Gemma.configure do |config|
+  config.storages["cache"] = temporary
+  config.storages["store"] = permanent
+  config.storages["archive"] = archive
+end
+
+# After
+Gemma.configure do |config|
+  config.temporary_storage = temporary
+  config.permanent_storage = permanent
+  config.register_additional_storage_named("archive", archive)
+end
+```
+
+### A storage
+
+```crystal
+# Before
+disk = Gemma::Storage::FileSystem.new("uploads", prefix: "store", clean: true)
+disk.upload(io, "photo.jpg")
+disk.url("photo.jpg")
+
+# After
+disk = Gemma::Storage::FileSystem.new("uploads", subdirectory: "store", delete_empty_directories: true)
+disk.write_file(io, "photo.jpg")
+disk.url_of_file_at("photo.jpg")
+```
+
+### A picture
+
+```crystal
+# Before, in your Grant model
+include Gemma::Grant::Attachable
+has_one_attached :photo, uploader: PictureUploader
+# record.photo_url
+# record.photo = nil
+
+# After, in your Grant model
+include Gemma::Grant::ModelWithAttachedFiles
+has_one_attached_file :photo, uploaded_with: PictureUploader
+# record.url_of_photo
+# record.remove_photo
+```
+
+### A list
+
+```crystal
+# Before
+has_many_attached :documents, singular: document
+# record.documents = [io]
+# record.clear_documents
+
+# After
+has_many_attached_files :documents, name_of_one_file: document
+# record.list_of_documents = [io]
+# record.remove_all_documents
+```
+
+### Rules
+
+```crystal
+# Before
+include Gemma::Grant::AttachmentValidators
+validates_attachment_size_of :photo, maximum: 5_000_000
+validates_attachment_count_of :documents, maximum: 3
+
+# After
+include Gemma::Grant::AttachedFileValidationRules
+validates_attached_file_size_of :photo, maximum_size_in_bytes: 5_000_000
+validates_attached_file_count_of :documents, maximum_number_of_files: 3
+```
+
+A custom storage can keep its five methods while you update the signatures together. A custom uploader can still override the previous location and metadata hooks, including calls to `super`. Rename the override when you migrate the uploader. Keep Grant's `message:`, `on:`, `if:`, `unless:` and `strict:` options as they are.
+
 ## Public names
 
 In generated names, substitute your field names for `photo`, `documents` and `document`. Method names following a hash belong to instances. The settings object is yielded by `Gemma.configure`.
@@ -22,7 +104,7 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | --- | --- | --- |
 | `config.storages["cache"] =` | `config.temporary_storage =` | holds an upload until its record is saved |
 | `config.storages["store"] =` | `config.permanent_storage =` | holds the files of saved records |
-| `config.storages["archive"] = storage` | `config.register_additional_storage_named("archive", storage)` | for apps with a third place; the two above cover the rest |
+| `config.storages["archive"] = storage` | `config.register_additional_storage_named("archive", storage)` | Register an additional storage. |
 | `Gemma.find_storage(name)` | `Gemma.find_storage_named(storage_name)` |  |
 | `SETTINGS` | `SHARED_SETTINGS` | Internal. |
 | `SNIFF_BYTES` | `NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE` |  |
@@ -36,16 +118,16 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `has_many_attached :documents, uploader:, singular:` | `has_many_attached_files :documents, uploaded_with:, name_of_one_file:` | column stays documents_data |
 | `photo_url(**options)` | `url_of_photo(**options)` |  |
 | `photo_changed?` | `has_photo_changed?` |  |
-| `photo = nil` | `remove_photo` | new; an empty form field keeps the picture |
+| `photo = nil` | `remove_photo` | Migration note: nil assignment still works. Call the removal method for an explicit removal. |
 | `documents=` | `list_of_documents=` | replaces the whole list |
 | `documents` | `list_of_documents` |  |
 | `add_document(value)` | `add_document(file)` |  |
 | `clear_documents` | `remove_all_documents` |  |
 | `documents_changed?` | `have_documents_changed?` |  |
-| `documents_data (written to the column)` | `documents_data` | unchanged: rows keep their shape |
+| `documents_data (written to the column)` | `documents_data` | Migration note: Grant keeps the generated TEXT column name. |
 | `Gemma::Grant::AttachmentConverter` | `Gemma::Grant::ConvertAttachedFileForDatabaseColumn` | Internal. |
 | `Gemma::Grant::AttachmentListConverter` | `Gemma::Grant::ConvertListOfAttachedFilesForDatabaseColumn` | Internal. |
-| `Gemma::Grant::AttachmentState(T), SingleAttachment, AttachmentList, SaveEntry(T)` | `Gemma::Grant::TrackedAttachment(T), TrackedAttachedFile, TrackedListOfAttachedFiles, RecordedSave(T)` | Internal. all four, methods in part 9 |
+| `Gemma::Grant::AttachmentState(T), SingleAttachment, AttachmentList, SaveEntry(T)` | `Gemma::Grant::TrackedAttachment(T), TrackedAttachedFile, TrackedListOfAttachedFiles, RecordedSave(T)` | Internal. See the save callbacks below. |
 
 ## 3. Rules (validation)
 
@@ -80,13 +162,13 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `#extract_metadata(prefix, metadata)` | `#read_metadata_from(first_bytes_of_file, metadata)` |  |
 | `#extract_stored_metadata(id, filename:)` | `#read_metadata_of_file_stored_at(storage_location, original_filename:)` |  |
 | `#detect_mime_type(prefix, metadata)` | `#detect_mime_type_from(first_bytes_of_file, metadata)` |  |
-| `load_plugin, finalize_plugins!` | `include Gemma::UploaderFeatures::RecordImageDimensions` | 0.7's messages; the upgrade guide covers them |
+| `load_plugin, finalize_plugins!` | `include Gemma::UploaderFeatures::RecordImageDimensions` | Migration note: these macros already raised in 0.7. Include the feature you need and remove the finalization call. |
 
 ## 5. Stored file
 
 | Before | After | Notes |
 | --- | --- | --- |
-| `Gemma::UploadedFile` | `Gemma::StoredFile` | it can be in either storage; "uploaded" says only how it came |
+| `Gemma::UploadedFile` | `Gemma::StoredFile` | The file may be temporary or permanent. |
 | `#id` | `#storage_location` | JSON key stays "id" |
 | `#storage_key` | `#storage_name` | JSON key stays "storage_key" |
 | `#size` | `#size_in_bytes` |  |
@@ -102,7 +184,7 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `#exists?` | `#exists_in_storage?` |  |
 | `#delete` | `#delete_from_storage` |  |
 | `#storage` | `#storage_holding_this_file` |  |
-| `#uploader` | `Gemma::Uploader.new(file.storage_name)` | private: used only by replace_contents_with |
+| `#uploader` | `Gemma::Uploader.new(file.storage_name)` | Create an uploader for the same storage. |
 | `Gemma::Metadata` | `Gemma::FileMetadata` |  |
 | `Metadata#filename` | `FileMetadata#original_filename` | JSON key stays "filename" |
 | `Metadata#size, #width, #height, #dimensions` | `#size_in_bytes, #width_in_pixels, #height_in_pixels, #dimensions_in_pixels` | JSON keys stay |
@@ -124,12 +206,12 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 
 | Before | After | Notes |
 | --- | --- | --- |
-| `Gemma::Attacher, Uploader::Attacher` | `Gemma::FileAttachment, Uploader::FileAttachment` | one attachment and its state; "attacher" is no everyday word |
+| `Gemma::Attacher, Uploader::Attacher` | `Gemma::FileAttachment, Uploader::FileAttachment` | Use the nested class for a custom uploader. |
 | `.new(file, cache_key:, store_key:)` | `.new(attached_file, temporary_storage_name:, permanent_storage_name:)` |  |
 | `.from_column(json) / #load_column(json)` | `.load_from_database_column(json)` | one way in |
-| `.from_data / #load_data / #set` | `FileAttachment.new(attached_file)` | private |
-| `#assign / #attach_cached` | `#attach_new_upload(file_contents), #attach_temporary_file_from_reference(reference)` | the untrusted way in keeps a name of its own |
-| `#attach(io, storage)` | `#attach_new_upload then #move_attached_file_to_permanent_storage` | attach_new_upload, then store_permanently |
+| `.from_data / #load_data / #set` | `FileAttachment.new(attached_file)` | Pass the trusted value to the constructor. |
+| `#assign / #attach_cached` | `#attach_new_upload(file_contents), #attach_temporary_file_from_reference(reference)` | Use the reference method for untrusted input. |
+| `#attach(io, storage)` | `#attach_new_upload then #move_attached_file_to_permanent_storage` | The second call copies the upload to permanent storage. |
 | `#file, #get, #data` | `#attached_file` | three names for one value |
 | `#file!` | `#attached_file!` |  |
 | `#file=, #change` | `#replace_attached_file_with(stored_file)` |  |
@@ -139,14 +221,17 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `#stored?` | `#is_file_in_permanent_storage?` |  |
 | `#promote_and_cleanup` | `#store_permanently_and_delete_replaced_file` |  |
 | `#promote, #promote_cached` | `#move_attached_file_to_permanent_storage` |  |
-| `#destroy_previous` | `#store_permanently_and_delete_replaced_file` | private: part of the line above |
+| `#destroy_previous` | `#store_permanently_and_delete_replaced_file` | Removed as a separate step. The combined operation handles cleanup. |
 | `#destroy, #destroy_attached` | `#delete_attached_file_from_storage` |  |
 | `#column_data` | `#json_for_database_column` |  |
 | `#url` | `#url_of_attached_file` |  |
-| `#upload, #context, #uploader_class, #cache_key, #store_key` | `Gemma.upload_to_storage_named` | private or unused |
-| `ClassMethods, InstanceMethods` | `Gemma::FileAttachment` | folded into the class |
+| `#upload` | `Gemma.upload_to_storage_named` | Pass the storage name first. |
+| `#context` | Application-owned hash | Migration note: the compatibility hash remains local to each instance. Gemma never consumed its contents. |
+| `#uploader_class` | `Uploader::FileAttachment` | Select the attachment class on the uploader. |
+| `#cache_key, #store_key` | `temporary_storage_name:, permanent_storage_name:` | Migration note: specify these names when constructing an attachment. |
+| `ClassMethods, InstanceMethods` | `Gemma::FileAttachment` | Migration note: these internal mixins assumed private state. Subclass FileAttachment instead. |
 | `Gemma::CachedFileReference` | `Gemma::TemporaryFileReference` | what a form sends back |
-| `#id, #storage_key, #metadata` | `#storage_location, #storage_name, #metadata` | JSON keys stay |
+| `#id, #storage_key` | `#storage_location, #storage_name` | JSON keys stay |
 | `.parse(json)` | `.parse_untrusted_json(json)` |  |
 | `.valid_id?(id)` | `.is_valid_storage_location?(storage_location)` |  |
 | `CachedFileReference::ClientMetadata` | `TemporaryFileReference::MetadataGivenByClient` | #filename becomes #original_filename |
@@ -169,11 +254,20 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `Memory#delete_prefixed(prefix)` | `#delete_files_with_location_starting_with(beginning_of_location)` |  |
 | `S3.new(bucket, client, prefix:, upload_options:, public:)` | `S3.new(bucket_name, client, key_prefix:, headers_sent_with_each_upload:, are_files_public:)` |  |
 | `S3#object_key(id)` | `#object_key_for(storage_location)` |  |
-| `S3::Client.new(region, aws_access_key, aws_secret_key, endpoint:, addressing_style:)` | `S3::Client.new(region_name, access_key_id, secret_access_key, endpoint_url:, addressing_style:)` | Amazon's own words for the two keys |
+| `S3::Client.new(region, aws_access_key, aws_secret_key, endpoint:, addressing_style:)` | `S3::Client.new(region_name, access_key_id, secret_access_key, endpoint_url:, addressing_style:)` | The access key and secret keep their positions. |
 | `S3::Client#sign_request` | `#build_signed_request` | Internal. |
-| `S3::AddressingStyle (VirtualHosted, Path)` | `S3::AddressingStyle (BucketInHostName, BucketInPath)` |  |
+| `S3::AddressingStyle (VirtualHosted, Path)` | `S3::AddressingStyle (BucketInHostName, BucketInPath)` | Migration note: enum members must be declared with the enum. Both work silently on Crystal 1.22.3. |
+| `FileSystem#prefix` | `#subdirectory` | |
+| `FileSystem#permissions` | `#file_permissions` | |
+| `FileSystem#clean?` | `#delete_empty_directories?` | |
+| `S3#bucket` | `#bucket_name` | |
+| `S3#public?` | `#are_files_public?` | |
+| `S3::Client#region` | `#region_name` | |
+| `S3::Client#aws_access_key` | `#access_key_id` | |
+| `S3::Client#endpoint` | `#endpoint_url` | |
+| `S3::ResponseError#resource` | `#requested_resource` | |
 | `S3::ResponseError` | `S3::UnexpectedResponseError` | #http_method, #status_code, #response_body stay; #resource becomes #requested_resource |
-| `S3::SignatureV4 and Signature` | `S3::SignatureVersion4 and Signature` | Internal., Amazon's terms inside stay |
+| `S3::SignatureV4` | `S3::SignatureVersion4` | Internal. The nested Signature keeps its name. |
 
 ## 9. Type and dimension readers
 
@@ -188,15 +282,17 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `.dimensions_tool` | `.tool_used_to_read_dimensions` |  |
 | `StoreDimensions::Tools (Header, Identify)` | `DimensionsTool (ImageHeader, IdentifyCommand)` |  |
 | `.extract_dimensions(io)` | `.read_dimensions_in_pixels_of(file_contents)` |  |
-| `MimeTypeAnalyzer, DimensionsAnalyzer, IdentifyAnalyzer, .mime_type_analyzer, .dimensions_analyzer` | `DetectMimeType, ReadImageDimensions, ReadImageDimensionsWithIdentifyCommand` | Internal., each with #perform |
-| `Plugins::AddMetadata, Plugins::Column` | `#read_custom_metadata_from, .load_from_database_column` | 0.7's messages |
+| `MimeTypeAnalyzer, DimensionsAnalyzer, IdentifyAnalyzer, .mime_type_analyzer, .dimensions_analyzer` | `DetectMimeType, ReadImageDimensions, ReadImageDimensionsWithIdentifyCommand` | Internal. Call #perform on the chosen reader. |
+| `Plugins::AddMetadata, Plugins::Column` | `#read_custom_metadata_from, .load_from_database_column` | Migration note: these modules already raised in 0.7. Implement a reader or use the built-in column methods. |
 | `Analyzers::MagicBytes` | `FileTypeDetection::DetectMimeTypeFromFirstBytes` | Internal. |
 | `Analyzers::ImageDimensions` | `FileTypeDetection::ReadDimensionsFromImageHeader` | Internal. |
-| `Analyzers::ACTIVE_CONTENT_TYPES` | `FileTypeDetection::LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN` | becomes a list of safe types in the repair |
+| `Analyzers::ACTIVE_CONTENT_TYPES` | `FileTypeDetection::LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN` | Internal. |
 | `Gemma::ContentDisposition.inline, .attachment, .build` | `.header_to_show_in_browser, .header_to_download, .build_header` |  |
 | `Gemma::Filename.sanitize` | `Gemma::Filename.remove_unsafe_characters_from` | Internal. |
-| `ReplayIO, SizeLimitedIO` | `ReplayFirstBytesThenRestIO, SizeLimitedIO` | Internal. |
+| `ReplayIO` | `ReplayFirstBytesThenRestIO` | Internal. |
 | `prepare_save, commit_save, undo, commit_destroy` | `move_files_before_save, delete_replaced_files_after_commit, restore_state_after_rollback, delete_all_files_after_record_is_deleted` | Internal. |
+
+The former analyzer classes now receive the bytes at construction. Call `perform` on the reader. Include uploader features directly. Calls to `load_plugin` and `finalize_plugins!` already failed in 0.7 and still give migration instructions.
 
 ## 10. Errors
 

@@ -32,6 +32,10 @@ module Gemma
       enum DimensionsTool
         ImageHeader
         IdentifyCommand
+        @[Deprecated("Use `ImageHeader` instead")]
+        Header = ImageHeader
+        @[Deprecated("Use `IdentifyCommand` instead")]
+        Identify = IdentifyCommand
       end
 
       macro included
@@ -50,7 +54,7 @@ module Gemma
         # `Gemma::NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE` of *file_contents* and does not rewind it.
         def read_dimensions_in_pixels_of(file_contents : IO) : {Int32, Int32}
           first_bytes_of_file = Gemma.read_first_bytes_of(file_contents, Gemma::NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
-          ReadImageDimensions.new(tool_used_to_read_dimensions, first_bytes_of_file).perform || raise FileAnalysisFailedError.new("cannot read image dimensions")
+          ReadImageDimensions.new(selected_dimensions_tool, first_bytes_of_file).perform || raise FileAnalysisFailedError.new("cannot read image dimensions")
         end
       end
 
@@ -65,7 +69,7 @@ module Gemma
       end
 
       private def image_dimensions(first_bytes_of_file : Bytes) : {Int32, Int32}?
-        ReadImageDimensions.new(self.class.tool_used_to_read_dimensions, first_bytes_of_file).perform
+        ReadImageDimensions.new(self.class.selected_dimensions_tool, first_bytes_of_file).perform
       rescue error : FileAnalysisFailedError
         Log.warn(exception: error) { "stored an image without dimensions" }
         nil

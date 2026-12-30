@@ -1,0 +1,63 @@
+require "../../src/gemma"
+require "grant"
+require "grant/adapter/sqlite/grant_engine"
+require "../../src/gemma/grant"
+
+Grant::Connections << Grant::Adapter::Sqlite.new(name: "sqlite", url: "sqlite3::memory:")
+
+class CurrentUploader < Gemma::Uploader
+  include Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool
+  include Gemma::UploaderFeatures::RecordImageDimensions
+
+  def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
+    "new/" + super
+  end
+
+  def read_custom_metadata_from(first_bytes_of_file : IO, metadata : Gemma::FileMetadata) : Hash(String, String)
+    {"initial" => first_bytes_of_file.gets_to_end}
+  end
+end
+
+class CurrentModel < Grant::Base
+  connection sqlite
+  table current_models
+  column id : Int64, primary: true
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
+
+  has_one_attached_file :photo, uploaded_with: CurrentUploader
+  has_many_attached_files :documents, uploaded_with: CurrentUploader, name_of_one_file: document
+  validates_attached_file_presence_of :photo
+  validates_attached_file_type_of :photo, list_of_accepted_mime_types: ["text/plain"]
+  validates_attached_file_size_of :photo, maximum_size_in_bytes: 4
+  validates_attached_file_count_of :documents, maximum_number_of_files: 2
+end
+
+Gemma.configure do |config|
+  config.temporary_storage = Gemma::Storage::Memory.new
+  config.permanent_storage = Gemma::Storage::Memory.new
+  config.register_additional_storage_named("third", Gemma::Storage::Memory.new)
+end
+
+record = CurrentModel.new
+record.photo = IO::Memory.new("abc")
+record.list_of_documents = [IO::Memory.new("one")]
+record.add_document(file: IO::Memory.new("two"))
+raise "record" unless record.valid? && record.has_photo_changed? && record.have_documents_changed?
+raise "list" unless record.list_of_documents.size == 2
+raise "url" unless record.url_of_photo.try(&.starts_with?("memory://new/"))
+record.remove_all_documents
+record.remove_photo
+raise "remove" if record.photo || !record.list_of_documents.empty?
+
+file = CurrentUploader.upload_to_storage_named("temporary", IO::Memory.new("abc"), original_filename: "a.txt")
+raise "metadata" unless file.metadata.custom_metadata["initial"] == "abc"
+raise "file" unless file.open_for_reading(&.gets_to_end) == "abc"
+attachment = Gemma::FileAttachment.new
+attachment.attach_temporary_file_from_reference(file.to_json)
+attachment.store_permanently_and_delete_replaced_file
+raise "storage" unless attachment.is_file_in_permanent_storage?
+raise "round trip" unless Gemma::FileAttachment.load_from_database_column(attachment.json_for_database_column).attached_file == attachment.attached_file
+client = Gemma::Storage::S3::Client.new(region_name: "r", access_key_id: "a", secret_access_key: "s", addressing_style: :bucket_in_path)
+bucket = Gemma::Storage::S3.new(bucket_name: "demo", client: client, key_prefix: "docs")
+raise "location" unless bucket.object_key_for("x") == "docs/x"

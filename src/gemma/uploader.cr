@@ -26,6 +26,7 @@ module Gemma
 
     # Each uploader gets its own `FileAttachment` subclass, which uploads with it.
     macro inherited
+      support_previous_uploader_hooks
       class FileAttachment < Gemma::FileAttachment
          # :nodoc:
         def self.uploader_for_attached_files : Gemma::Uploader.class
@@ -80,7 +81,7 @@ module Gemma
     # uploader.upload_file(file_contents)
     # uploader.upload_file(file_contents, original_filename: "photo.jpg", custom_metadata: {"album" => "trips"})
     # ```
-    def upload_file(file_contents : IO, *, storage_location : String? = nil, original_filename : String? = nil, content_type_declared_by_client : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : Int64? = self.maximum_file_size_in_bytes) : StoredFile
+    def upload_file(file_contents : IO, *, storage_location : String? = nil, original_filename : String? = nil, content_type_declared_by_client : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : Int64? = size_limit_for_upload) : StoredFile
       original_filename_given_by_client = original_filename || Gemma.original_filename_given_by_client(file_contents)
       first_bytes_of_file = Gemma.read_first_bytes_of(file_contents, NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
       client_metadata = FileMetadata.new(original_filename: Filename.remove_unsafe_characters_from(original_filename_given_by_client))
@@ -90,13 +91,13 @@ module Gemma
       end
       client_metadata = merge_caller_metadata(client_metadata, custom_metadata)
       extracted = analyze(first_bytes_of_file, client_metadata)
-      store_stream(ReplayFirstBytesThenRestIO.new(first_bytes_of_file, file_contents), storage_location || generate_storage_location_for(extracted), extracted, maximum_file_size_in_bytes)
+      store_stream(ReplayFirstBytesThenRestIO.new(first_bytes_of_file, file_contents), storage_location || location_for_upload(extracted), extracted, maximum_file_size_in_bytes)
     end
 
     # Copies *file_contents* (a file on another storage) to this uploader's
     # storage. Its bytes are analyzed again, as for any upload; only its
     # original filename and custom fields carry over.
-    def upload_file(file_contents : StoredFile, *, storage_location : String? = nil, maximum_file_size_in_bytes : Int64? = self.maximum_file_size_in_bytes) : StoredFile
+    def upload_file(file_contents : StoredFile, *, storage_location : String? = nil, maximum_file_size_in_bytes : Int64? = size_limit_for_upload) : StoredFile
       source_io = file_contents.storage_holding_this_file.open_file_for_reading(file_contents.storage_location)
       begin
         upload_file(source_io, storage_location: storage_location, original_filename: file_contents.original_filename, custom_metadata: file_contents.metadata.custom_metadata, maximum_file_size_in_bytes: maximum_file_size_in_bytes)
@@ -108,7 +109,7 @@ module Gemma
     # Uploads a multipart part: anything shaped like `Amber::Router::File`
     # (`#file`, `#filename`, `#headers`). The client's original filename
     # and `Content-Type` come from the part, not from the tempfile's name.
-    def upload_file(file_contents, *, storage_location : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : Int64? = self.maximum_file_size_in_bytes) : StoredFile
+    def upload_file(file_contents, *, storage_location : String? = nil, custom_metadata : Hash(String, String)? = nil, maximum_file_size_in_bytes : Int64? = size_limit_for_upload) : StoredFile
       upload_file(file_contents.file, storage_location: storage_location, original_filename: file_contents.filename, content_type_declared_by_client: file_contents.headers["Content-Type"]?, custom_metadata: custom_metadata, maximum_file_size_in_bytes: maximum_file_size_in_bytes)
     end
 
@@ -130,7 +131,7 @@ module Gemma
     # Generates a location with 32 random hex characters, plus an extension
     # that matches the detected MIME type. Override it to choose your own.
     def generate_storage_location_for(metadata : FileMetadata) : String
-      basename = generate_random_file_name
+      basename = random_name_for_upload
       extension = location_extension(metadata)
       extension ? "#{basename}.#{extension}" : basename
     end
@@ -145,7 +146,7 @@ module Gemma
     # declared content type and custom fields. The base uploader detects
     # the MIME type; plugins add to it and call `super`.
     def read_metadata_from(first_bytes_of_file : Bytes, metadata : FileMetadata) : FileMetadata
-      metadata.mime_type = detect_mime_type_from(first_bytes_of_file, metadata)
+      metadata.mime_type = mime_type_for_upload(first_bytes_of_file, metadata)
       metadata
     end
 
@@ -224,10 +225,10 @@ module Gemma
     # Runs the analyzers (`read_metadata_from`, with plugins), then adds the
     # uploader's `read_custom_metadata_from`.
     private def analyze(first_bytes_of_file : Bytes, metadata : FileMetadata) : FileMetadata
-      extracted = read_metadata_from(first_bytes_of_file, metadata)
+      extracted = metadata_for_upload(first_bytes_of_file, metadata)
       view = extracted
       view.custom_metadata = extracted.custom_metadata.dup
-      add_custom_metadata(extracted, read_custom_metadata_from(IO::Memory.new(first_bytes_of_file, writable: false), view))
+      add_custom_metadata(extracted, custom_fields_for_upload(IO::Memory.new(first_bytes_of_file, writable: false), view))
       extracted
     end
 

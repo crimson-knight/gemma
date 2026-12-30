@@ -12,6 +12,10 @@ module Gemma
       enum AddressingStyle
         BucketInHostName
         BucketInPath
+        @[Deprecated("Use `BucketInHostName` instead")]
+        VirtualHosted = BucketInHostName
+        @[Deprecated("Use `BucketInPath` instead")]
+        Path = BucketInPath
       end
     end
   end

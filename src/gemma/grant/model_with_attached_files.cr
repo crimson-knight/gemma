@@ -70,6 +70,8 @@ module Gemma
           {{ attachment_name.id }}
         end
 
+        support_previous_single_file_names({{ attachment_name }})
+
         after_find { {{ state }} }
         before_save :_prepare_{{ attachment_name.id }}_attachment
         after_save_commit :_commit_{{ attachment_name.id }}_attachment
@@ -153,6 +155,8 @@ module Gemma
         def _gemma_files_for_{{ attachment_name.id }}
           list_of_{{ attachment_name.id }}
         end
+
+        support_previous_list_names({{ attachment_name }}, {{ name_of_one_file }})
 
         after_find { {{ state }} }
         before_save :_prepare_{{ attachment_name.id }}_attachments

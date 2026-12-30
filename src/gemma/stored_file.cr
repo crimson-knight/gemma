@@ -170,7 +170,7 @@ module Gemma
     end
 
     def delete_from_storage : Nil
-      storage_holding_this_file.delete_file_at(storage_location)
+      storage_holding_this_file.delete_attached_location(storage_location)
     end
 
     # A base uploader_for_this_storage for this file's storage.

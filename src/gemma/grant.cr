@@ -6,3 +6,6 @@ module Gemma
   module Grant
   end
 end
+
+require "./names_before_version_0_8/model"
+require "./names_before_version_0_8/rules"

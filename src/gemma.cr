@@ -132,3 +132,12 @@ module Gemma
     content_type.split(';').first.strip.downcase.presence
   end
 end
+
+require "./gemma/names_before_version_0_8/settings"
+require "./gemma/names_before_version_0_8/uploader"
+require "./gemma/names_before_version_0_8/stored_file"
+require "./gemma/names_before_version_0_8/gemma"
+require "./gemma/names_before_version_0_8/file_attachment"
+require "./gemma/names_before_version_0_8/storage"
+require "./gemma/names_before_version_0_8/uploader_features"
+require "./gemma/names_before_version_0_8/errors"

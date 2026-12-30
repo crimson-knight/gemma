@@ -34,6 +34,14 @@ module Gemma
         FileCommand
         FilenameExtension
         ContentTypeDeclaredByClient
+        @[Deprecated("Use `FirstBytesOfFile` instead")]
+        MagicBytes = FirstBytesOfFile
+        @[Deprecated("Use `FileCommand` instead")]
+        File = FileCommand
+        @[Deprecated("Use `FilenameExtension` instead")]
+        Mime = FilenameExtension
+        @[Deprecated("Use `ContentTypeDeclaredByClient` instead")]
+        ContentType = ContentTypeDeclaredByClient
       end
 
       macro included
@@ -55,12 +63,12 @@ module Gemma
             metadata.custom_metadata["declared_content_type"] = declared
           end
           first_bytes_of_file = Gemma.read_first_bytes_of(file_contents, Gemma::NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE)
-          DetectMimeType.new(tool_used_to_detect_mime_type, first_bytes_of_file, metadata).perform
+          DetectMimeType.new(selected_mime_type_tool, first_bytes_of_file, metadata).perform
         end
       end
 
       def detect_mime_type_from(first_bytes_of_file : Bytes, metadata : FileMetadata) : String?
-        DetectMimeType.new(self.class.tool_used_to_detect_mime_type, first_bytes_of_file, metadata).perform
+        DetectMimeType.new(self.class.selected_mime_type_tool, first_bytes_of_file, metadata).perform
       end
 
       # :nodoc:
