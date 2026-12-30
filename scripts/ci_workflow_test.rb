@@ -30,7 +30,7 @@ class CiWorkflowTest < Minitest::Test
     %w[documents specs examples].each { |job| assert_equal false, JOBS.dig(job, "strategy", "fail-fast") }
     groups = JOBS.dig("specs", "strategy", "matrix", "group") +
              JOBS.dig("documents", "strategy", "matrix", "check") - %w[docs probes]
-    assert_equal CiSpecParts.jobs.keys.sort, (groups + ["minio"]).sort
+    assert_equal CiSpecParts.jobs.keys.sort, (groups + %w[minio servers]).sort
     assert_equal Dir["examples/*.cr"].sort, JOBS.dig("examples", "strategy", "matrix", "example").map { |file| "examples/#{file}.cr" }.sort
   end
 

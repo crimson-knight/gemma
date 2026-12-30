@@ -19,7 +19,72 @@ private def with_root(&)
   end
 end
 
+# Notes each flush while an example listens: the flushed path, and whether the
+# watched file already had its final name.
+class File
+  record NotedFlush, path : String, published : Bool
+
+  class_property watched_destination : String?
+  class_getter list_of_noted_flushes = [] of NotedFlush
+  class_property folder_flush_answer : Errno?
+
+  def fsync(flush_metadata : Bool = true) : Nil
+    super
+    if destination = File.watched_destination
+      File.list_of_noted_flushes << NotedFlush.new(path, File.exists?(destination))
+      if (answer = File.folder_flush_answer) && File.directory?(path)
+        raise IO::Error.from_os_error("Error syncing file", answer)
+      end
+    end
+  end
+end
+
+# Returns the flushes that happen while the block writes *destination*.
+private def flushes_while_writing(destination : String, &) : Array(File::NotedFlush)
+  File.list_of_noted_flushes.clear
+  File.watched_destination = destination
+  yield
+  File.list_of_noted_flushes.dup
+ensure
+  File.watched_destination = nil
+  File.folder_flush_answer = nil
+end
+
 describe Gemma::Storage::FileSystem do
+  describe ".new" do
+    it "puts the names of a new storage directory on the disk" do
+      with_root do |root|
+        Dir.mkdir_p(root)
+        directory = File.join(root, "uploads")
+        flushes = flushes_while_writing(directory) { file_system_storage(directory, subdirectory: "permanent") }
+        flushes.map(&.path).should eq([root, directory])
+      end
+    end
+
+    context "at the boundary of a directory that already exists" do
+      it "flushes nothing" do
+        with_root do |root|
+          directory = File.join(root, "uploads")
+          file_system_storage(directory, subdirectory: "permanent")
+          flushes_while_writing(directory) { file_system_storage(directory, subdirectory: "permanent") }.should be_empty
+        end
+      end
+    end
+
+    context "just past the boundary of a directory that already exists" do
+      it "raises when the disk fails to keep the new name" do
+        with_root do |root|
+          Dir.mkdir_p(root)
+          directory = File.join(root, "uploads")
+          flushes_while_writing(directory) do
+            File.folder_flush_answer = Errno::EIO
+            expect_raises(IO::Error, /\AError syncing file/) { file_system_storage(directory) }
+          end
+        end
+      end
+    end
+  end
+
   it "keeps the original directory and normalizes the host separator" do
     with_root do |root|
       Dir.mkdir_p(root)
@@ -151,6 +216,50 @@ describe Gemma::Storage::FileSystem do
   end
 
   describe "#write_file" do
+    it "puts the bytes on the disk before the final name, then every folder up to the storage directory" do
+      with_root do |root|
+        storage = file_system_storage(root)
+        top = storage.absolute_storage_directory
+        destination = File.join(top, "one", "two", "photo")
+        flushes = flushes_while_writing(destination) { storage.write_file(fakeio("bytes"), "one/two/photo") }
+
+        flushes.size.should eq(4)
+        flushes.first.path.should start_with("#{destination}.")
+        flushes.first.path.should end_with(".gemma-upload")
+        flushes.map(&.published).should eq([false, true, true, true])
+        flushes.skip(1).map(&.path).should eq([File.join(top, "one", "two"), File.join(top, "one"), top])
+      end
+    end
+
+    context "at the boundary of what a file system can flush" do
+      it "writes where a folder cannot be flushed" do
+        with_root do |root|
+          storage = file_system_storage(root)
+          {Errno::EINVAL, Errno::EACCES, Errno.new(LibC::ENOTSUP)}.each do |answer|
+            flushes_while_writing(File.join(root, answer.to_s)) do
+              File.folder_flush_answer = answer
+              storage.write_file(fakeio("bytes"), answer.to_s)
+            end
+            File.read(File.join(root, answer.to_s)).should eq("bytes")
+          end
+        end
+      end
+    end
+
+    context "just past the boundary of what a file system can flush" do
+      it "raises and keeps the complete file when the disk fails to keep the folder" do
+        with_root do |root|
+          storage = file_system_storage(root)
+          flushes_while_writing(File.join(root, "photo")) do
+            File.folder_flush_answer = Errno::EIO
+            expect_raises(IO::Error, /\AError syncing file/) { storage.write_file(fakeio("bytes"), "photo") }
+          end
+          Dir.children(root).should eq(["photo"])
+          File.read(File.join(root, "photo")).should eq("bytes")
+        end
+      end
+    end
+
     it "creates subdirectories" do
       with_root do |root|
         storage = file_system_storage(root)

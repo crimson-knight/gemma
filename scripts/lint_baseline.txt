@@ -12,8 +12,8 @@ spec/gemma/filename_spec.cr	library/collared-spec	Add a context starting with `a
 spec/gemma/filename_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	1
 spec/gemma/files_follow_record_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	4
 spec/gemma/files_follow_record_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	4
-spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	4
-spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	4
+spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	3
+spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	3
 spec/gemma/storage/memory_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	1
 spec/gemma/storage/memory_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	1
 spec/gemma/storage/s3_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	6
@@ -87,7 +87,6 @@ src/gemma/grant/convert_attached_file_for_database_column.cr	library/changed-met
 src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#current_attachment_row	1
 src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#destroy	1
 src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#reload	1
-src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#save_with_attached_files	1
 src/gemma/grant/model_with_attached_files.cr	library/changed-method-collar	#settle_deleted_files	1
 src/gemma/grant/protect_attached_files.cr	library/changed-method-collar	.can_delete?	1
 src/gemma/grant/protect_attached_files.cr	library/changed-method-collar	.can_promote?	1
@@ -110,7 +109,6 @@ src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#move_files_
 src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#names_an_existing_cached_file?	1
 src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#remove_file	1
 src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#replace_all_files_with	1
-src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#restore_state_after_rollback	1
 src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	#snapshot	1
 src/gemma/grant/tracked_attachment.cr	library/changed-method-collar	.new	2
 src/gemma/names_before_version_0_8/file_attachment.cr	library/changed-method-collar	#attach	1
@@ -156,7 +154,6 @@ src/gemma/names_before_version_0_8/settings.cr	library/changed-method-collar	#[]
 src/gemma/names_before_version_0_8/settings.cr	library/changed-method-collar	#[]=	1
 src/gemma/names_before_version_0_8/settings.cr	library/public-method-has-spec	find_storage	1
 src/gemma/names_before_version_0_8/settings.cr	library/public-method-has-spec	storages=	1
-src/gemma/names_before_version_0_8/storage.cr	library/changed-method-collar	.checked_permissions	1
 src/gemma/names_before_version_0_8/storage.cr	library/changed-method-collar	.new	1
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	delete	1
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	delete_prefixed	1
@@ -207,13 +204,9 @@ src/gemma/storage/file_system.cr	library/changed-method-collar	#clean_empty_dire
 src/gemma/storage/file_system.cr	library/changed-method-collar	#delete_file_at	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#delete_files_modified_before	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#open_file_for_reading	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	#open_staging_file	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#remove_empty_directory	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#remove_expired_files	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#url_of_file_at	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	#validate_subdirectory	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	#write_file	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	.new	1
 src/gemma/storage/file_system.cr	library/public-method-has-spec	delete_files_modified_before	1
 src/gemma/storage/memory.cr	library/changed-method-collar	#delete_files_modified_before	1
 src/gemma/storage/memory.cr	library/changed-method-collar	#open_file_for_reading	1

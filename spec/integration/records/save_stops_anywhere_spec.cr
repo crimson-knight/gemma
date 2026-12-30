@@ -1,0 +1,334 @@
+require "./spec_helper"
+
+# One save, taken through its real order of moves. After every move the program
+# may stop, the power may fail, the connection may be lost, the storage or the
+# database may refuse, or a second saver may save the same record. The choices
+# come from `Gemma::Grant::ProtectAttachedFiles`, which the running code asks too.
+module SaveStopsAnywhere
+  extend self
+
+  RULES = Gemma::Grant::ProtectAttachedFiles
+
+  EXISTS    = "Every file a committed row names exists, complete."
+  ONE_WINS  = "Of two savers of one record, one save wins whole and the other is told."
+  DRAFT     = "A save that did not win keeps its draft."
+  NO_EXCESS = "When the outcome is known and storage works, every file belongs to the row."
+  ENDS      = "A save that nothing disturbs is stored."
+
+  # Files are bits, so a set of files is one number.
+  NONE   = 0_u8
+  OLD    = 1_u8
+  FIRST  = 2_u8
+  RETRY  = 4_u8
+  THEIRS = 8_u8
+
+  enum Change
+    Create
+    Replace
+    Remove
+    Delete
+    RetitleEveryColumn
+    RetitleOneColumn
+
+    def uploads? : Bool
+      create? || replace?
+    end
+
+    def edits_the_attachment? : Bool
+      uploads? || remove?
+    end
+  end
+
+  # What the program is about to do. The names follow the running code.
+  enum Step
+    CompareWithRow
+    CopyToPermanent
+    FinishCopy
+    FlushToDisk
+    WriteRow
+    SendCommit
+    HearAnswer
+    DeleteReplacedFile
+    DeleteDraft
+    Undo
+    Stored
+    Refused
+    Undone
+  end
+
+  enum Event
+    ProgramStops
+    PowerFails
+    ConnectionIsLost
+    StorageRefuses
+    DatabaseRefuses
+    SecondSaverSaves
+    SaverTriesAgain
+  end
+
+  enum Fault
+    None
+    DeleteWhenAnswerIsLost
+    SkipFlush
+    CompareOnlyEditedColumns
+    SkipComparison
+    ReleaseRowAfterComparison
+    CommitBeforeCopyIsComplete
+    DeleteReplacedFileBeforeCommit
+    DeleteDraftBeforeCommit
+    KeepFileAfterKnownRollback
+    CommitOnlyInMemory
+  end
+
+  record Facts,
+    change : Change,
+    step : Step = Step::CompareWithRow,
+    # The committed row: the file it names, and whether it exists.
+    row_file : UInt8 = OLD,
+    row_exists : Bool = true,
+    # The row and file to return to when a commit was not on the disk.
+    row_file_on_disk : UInt8 = OLD,
+    # Files in permanent storage by how far they got.
+    partial : UInt8 = NONE,
+    in_memory : UInt8 = NONE,
+    on_disk : UInt8 = OLD,
+    draft : Bool = false,
+    own : UInt8 = FIRST,
+    row_locked : Bool = false,
+    running : Bool = true,
+    connection_is_lost : Bool = false,
+    may_have_leftovers : Bool = false,
+    disturbed : Bool = false,
+    second_saver_waits : Bool = true,
+    overwrote_other_save : Bool = false do
+    def complete : UInt8
+      in_memory | on_disk
+    end
+
+    def everything : UInt8
+      partial | complete
+    end
+
+    def without(file : UInt8) : self
+      copy_with(partial: partial & ~file, in_memory: in_memory & ~file, on_disk: on_disk & ~file)
+    end
+
+    def ended? : Bool
+      step.stored? || step.refused? || step.undone?
+    end
+
+    # The database has nothing of this save that could survive its end.
+    def before_commit? : Bool
+      step <= Step::SendCommit
+    end
+  end
+
+  def first_facts(change : Change) : Facts
+    return Facts.new(change, row_file: NONE, row_exists: false, row_file_on_disk: NONE, on_disk: NONE, draft: true, second_saver_waits: false) if change.create?
+    Facts.new(change, draft: change.uploads?)
+  end
+
+  # The one move the program makes from here.
+  def advance(facts : Facts, fault : Fault) : Facts
+    case facts.step
+    when .compare_with_row? then compare(facts, fault)
+    when .copy_to_permanent?
+      following = fault.commit_before_copy_is_complete? ? Step::WriteRow : Step::FinishCopy
+      facts.copy_with(partial: facts.partial | facts.own, step: following)
+    when .finish_copy?
+      following = fault.skip_flush? ? Step::WriteRow : Step::FlushToDisk
+      facts.copy_with(partial: facts.partial & ~facts.own, in_memory: facts.in_memory | facts.own, step: following)
+    when .flush_to_disk?
+      facts.copy_with(in_memory: facts.in_memory & ~facts.own, on_disk: facts.on_disk | facts.own, step: Step::WriteRow)
+    when .write_row?
+      facts = delete_replaced(facts) if fault.delete_replaced_file_before_commit?
+      facts = facts.copy_with(draft: false) if fault.delete_draft_before_commit?
+      facts.copy_with(row_locked: true, step: Step::SendCommit)
+    when .send_commit?          then commit(facts, fault)
+    when .hear_answer?          then facts.copy_with(step: Step::DeleteReplacedFile)
+    when .delete_replaced_file? then delete_replaced(facts).copy_with(step: Step::DeleteDraft)
+    when .delete_draft?         then facts.copy_with(draft: false, step: Step::Stored)
+    when .undo?                 then undo(facts, fault)
+    else                             facts
+    end
+  end
+
+  private def compare(facts : Facts, fault : Fault) : Facts
+    change = facts.change
+    following = change.uploads? ? Step::CopyToPermanent : Step::WriteRow
+    return facts.copy_with(row_locked: true, step: following) if change.delete?
+    writes_every_column = change.retitle_every_column? && !fault.compare_only_edited_columns?
+    return facts.copy_with(step: following) unless RULES.must_compare?(change.edits_the_attachment?, writes_every_column)
+    matches = facts.row_file == OLD || fault.skip_comparison?
+    return facts.copy_with(step: Step::Refused) unless RULES.can_promote?(change.create?, matches)
+    facts.copy_with(row_locked: !fault.release_row_after_comparison?, step: following)
+  end
+
+  # The server stores the row and lets the second saver in, before the program
+  # has an answer.
+  private def commit(facts : Facts, fault : Fault) : Facts
+    written = case facts.change
+              when .create?, .replace?    then facts.own
+              when .remove?, .delete?     then NONE
+              when .retitle_every_column? then OLD
+              else                             facts.row_file
+              end
+    overwrote = facts.row_file != OLD && !facts.change.in?(Change::Create, Change::Delete, Change::RetitleOneColumn)
+    facts.copy_with(
+      row_file: written, row_exists: !facts.change.delete?,
+      row_file_on_disk: fault.commit_only_in_memory? ? facts.row_file_on_disk : written,
+      row_locked: false, overwrote_other_save: overwrote, step: Step::HearAnswer)
+  end
+
+  # A delete takes the file that the locked row names. The others replace the
+  # file that their saver loaded.
+  private def delete_replaced(facts : Facts) : Facts
+    case facts.change
+    when .create?, .retitle_every_column?, .retitle_one_column? then return facts
+    when .delete?
+      replaced = facts.second_saver_waits || (facts.everything & THEIRS) == NONE ? OLD : THEIRS
+    else replaced = OLD
+    end
+    RULES.can_delete?(false, facts.own == replaced) ? facts.without(replaced) : facts
+  end
+
+  private def undo(facts : Facts, fault : Fault) : Facts
+    lost = facts.connection_is_lost && !fault.delete_when_answer_is_lost?
+    leftovers = facts.may_have_leftovers || facts.connection_is_lost
+    facts = facts.copy_with(step: Step::Undone, row_locked: false, may_have_leftovers: leftovers)
+    return facts if fault.keep_file_after_known_rollback?
+    RULES.can_delete_promoted?(lost) ? facts.without(facts.own) : facts
+  end
+
+  # What else can happen after a move. `nil` when it cannot happen here.
+  def interrupt(facts : Facts, event : Event) : Facts?
+    case event
+    when .second_saver_saves? then second_save(facts)
+    when .power_fails?
+      return if facts.partial == NONE && facts.in_memory == NONE && !facts.running && facts.row_file == facts.row_file_on_disk
+      facts.copy_with(running: false, row_locked: false, partial: NONE, in_memory: NONE, row_file: facts.row_file_on_disk, disturbed: true, second_saver_waits: false)
+    when .program_stops?
+      return if !facts.running
+      facts.copy_with(running: false, row_locked: false, disturbed: true)
+    when .connection_is_lost?
+      return if !facts.running || facts.ended? || facts.step.undo? || facts.connection_is_lost
+      # Only COMMIT leaves the outcome open. An earlier loss ends the save in
+      # its own `rescue`, where the row is certain to be rolled back.
+      open_outcome = facts.step.send_commit? || facts.step.hear_answer?
+      return if facts.step > Step::HearAnswer
+      facts.copy_with(connection_is_lost: open_outcome, row_locked: false, disturbed: true, step: Step::Undo)
+    when .database_refuses?
+      return if !facts.running || !facts.step.in?(Step::WriteRow, Step::SendCommit)
+      facts.copy_with(row_locked: false, disturbed: true, step: Step::Undo)
+    when .storage_refuses? then storage_refuses(facts)
+    when .saver_tries_again?
+      return if !facts.running || !facts.step.undone? || facts.own == RETRY || !facts.change.uploads?
+      # A new record has no row to compare with, so its saver starts over.
+      return if facts.change.create? && facts.row_exists
+      facts.copy_with(own: RETRY, connection_is_lost: false, step: Step::CompareWithRow)
+    end
+  end
+
+  private def storage_refuses(facts : Facts) : Facts?
+    return unless facts.running
+    case facts.step
+    when .copy_to_permanent?, .finish_copy?
+      # A copy that failed leaves no permanent file behind.
+      facts.without(facts.own).copy_with(row_locked: false, disturbed: true, step: Step::Undone)
+    when .flush_to_disk?
+      # The file already has its name when a folder fails to reach the disk.
+      facts.copy_with(may_have_leftovers: true, row_locked: false, disturbed: true, step: Step::Undone)
+    when .delete_replaced_file? then facts.copy_with(may_have_leftovers: true, step: Step::DeleteDraft)
+    when .delete_draft?         then facts.copy_with(may_have_leftovers: true, step: Step::Stored)
+    when .undo?                 then facts.copy_with(may_have_leftovers: true, row_locked: false, step: Step::Undone)
+    end
+  end
+
+  # The second saver has loaded the row as it is now and saves a replacement
+  # from start to end, once the row is free.
+  private def second_save(facts : Facts) : Facts?
+    return if !facts.second_saver_waits || facts.row_locked || !facts.row_exists
+    replaced = facts.row_file
+    facts.without(replaced).copy_with(
+      on_disk: (facts.on_disk & ~replaced) | THEIRS, row_file: THEIRS, row_file_on_disk: THEIRS,
+      disturbed: true, second_saver_waits: false)
+  end
+
+  def broken_rule(facts : Facts) : String?
+    return EXISTS unless (facts.row_file & ~facts.complete) == NONE
+    return ONE_WINS if facts.overwrote_other_save
+    # The draft of a save that did not end as stored is there for another try.
+    return DRAFT if facts.change.uploads? && !facts.draft && (facts.step.refused? || facts.step.undone? || facts.before_commit?)
+    return unless facts.ended? && facts.running
+    return ENDS if !facts.disturbed && !facts.step.stored?
+    NO_EXCESS if !facts.may_have_leftovers && facts.everything != facts.row_file
+  end
+
+  record Tally, states : UInt32, moves : UInt32, leftovers : UInt32, seconds : Float64
+
+  # Visits every reachable state. Returns the broken rule with the way to it, or
+  # the size of the walk.
+  def walk(fault : Fault) : Tally | {String, String}
+    start = Time.instant
+    queue = Change.values.map { |change| first_facts(change) }
+    trail = queue.to_h { |facts| {facts, facts.change.to_s} }
+    steps = Set(Step).new
+    events = Set(Event).new
+    moves = 0_u32
+    leftovers = 0_u32
+    cursor = 0
+    while facts = queue[cursor]?
+      cursor += 1
+      steps << facts.step
+      leftovers += 1 if (facts.everything & ~facts.row_file) != NONE && (!facts.running || facts.ended?)
+      following = Event.values.compact_map do |event|
+        next unless result = interrupt(facts, event)
+        events << event
+        {event.to_s, result}
+      end
+      following << {facts.step.to_s, advance(facts, fault)} if facts.running && !facts.ended?
+      following.each do |name, result|
+        moves += 1
+        next if trail.has_key?(result)
+        way = "#{trail[facts]}, #{name}"
+        if rule = broken_rule(result)
+          return {rule, way}
+        end
+        trail[result] = way
+        queue << result
+      end
+    end
+    steps.size.should eq(Step.values.size)
+    events.size.should eq(Event.values.size)
+    Tally.new(queue.size.to_u32, moves, leftovers, (Time.instant - start).total_seconds)
+  end
+end
+
+describe SaveStopsAnywhere do
+  it "keeps every rule whatever stops the save and whenever" do
+    tally = SaveStopsAnywhere.walk(:none)
+    fail "#{tally[0]} Broken after: #{tally[1]}" unless tally.is_a?(SaveStopsAnywhere::Tally)
+    STDOUT.puts "\n#{tally.states} states, #{tally.moves} moves, #{tally.leftovers} ends with a file that no row names, in #{tally.seconds.round(4)} seconds"
+    tally.leftovers.should be > 0
+  end
+
+  {
+    SaveStopsAnywhere::Fault::DeleteWhenAnswerIsLost         => SaveStopsAnywhere::EXISTS,
+    SaveStopsAnywhere::Fault::SkipFlush                      => SaveStopsAnywhere::EXISTS,
+    SaveStopsAnywhere::Fault::CompareOnlyEditedColumns       => SaveStopsAnywhere::EXISTS,
+    SaveStopsAnywhere::Fault::SkipComparison                 => SaveStopsAnywhere::ONE_WINS,
+    SaveStopsAnywhere::Fault::ReleaseRowAfterComparison      => SaveStopsAnywhere::ONE_WINS,
+    SaveStopsAnywhere::Fault::CommitBeforeCopyIsComplete     => SaveStopsAnywhere::EXISTS,
+    SaveStopsAnywhere::Fault::DeleteReplacedFileBeforeCommit => SaveStopsAnywhere::EXISTS,
+    SaveStopsAnywhere::Fault::DeleteDraftBeforeCommit        => SaveStopsAnywhere::DRAFT,
+    SaveStopsAnywhere::Fault::KeepFileAfterKnownRollback     => SaveStopsAnywhere::NO_EXCESS,
+    SaveStopsAnywhere::Fault::CommitOnlyInMemory             => SaveStopsAnywhere::EXISTS,
+  }.each do |fault, rule|
+    it "names the rule that #{fault} breaks" do
+      result = SaveStopsAnywhere.walk(fault)
+      fail "Expected a broken rule" unless result.is_a?({String, String})
+      STDOUT.puts "\n#{fault}: #{result[0]} After: #{result[1]}"
+      result[0].should eq(rule)
+    end
+  end
+end

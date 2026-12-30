@@ -39,13 +39,13 @@ module Gemma
         @absolute_storage_directory = File.expand_path(relative_subdirectory || ".", @absolute_directory)
         validate_subdirectory
         unless Dir.exists?(absolute_storage_directory)
-          Dir.mkdir_p(@absolute_directory, mode: directory_permissions.to_i32)
+          make_directory(@absolute_directory)
           # Check the part of the subdirectory that exists before creating the
           # rest, so a symlink there never gets a directory made through it.
           if subdirectory_contains_symlink?
             raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} contains a symlink")
           end
-          Dir.mkdir_p(absolute_storage_directory, mode: directory_permissions.to_i32)
+          make_directory(absolute_storage_directory)
         end
         if subdirectory_contains_symlink?
           raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} contains a symlink")
@@ -80,20 +80,56 @@ module Gemma
         count || 0_u64
       end
 
+      # Returns once the file and its name are on the disk, so a row saved
+      # afterward never names bytes that a power cut can take away. When only a
+      # folder fails to reach the disk, the write raises and the complete file
+      # stays: it may have replaced one that a row names.
       # Retries the open only. Once copying starts the input may not rewind.
       def write_file(file_contents : IO, storage_location : String, metadata : FileMetadata = FileMetadata.new) : Nil
         file_path, staging = open_staging_file(storage_location)
         begin
           begin
             IO.copy(file_contents, staging)
+            staging.fsync
           ensure
             staging.close
           end
           File.rename(staging.path, file_path)
+          flush_directories_above(file_path)
         rescue error
           File.delete?(staging.path)
           raise error
         end
+      end
+
+      # Another upload may have just made any of these folders, so each one up
+      # to the storage directory is flushed.
+      private def flush_directories_above(file_path : String) : Nil
+        root = Path[absolute_storage_directory]
+        Path[file_path].parents.reverse_each do |folder|
+          flush_directory(folder.to_s)
+          break if folder == root
+        end
+      end
+
+      # Makes *path* with its parents, and puts each new name on the disk.
+      private def make_directory(path : String) : Nil
+        list_of_new_directories = (Path[path].parents << Path[path]).reject { |folder| Dir.exists?(folder) }
+        Dir.mkdir_p(path, mode: directory_permissions.to_i32)
+        list_of_new_directories.reverse_each { |folder| flush_directory(folder.dirname) }
+      end
+
+      # Puts the names in *folder* on the disk. Some file systems have no such
+      # step, and a folder may be closed to reading; an upload works there as
+      # well. Windows opens no folder as a file.
+      private def flush_directory(folder : String) : Nil
+        {% unless flag?(:win32) %}
+          begin
+            File.open(folder, &.fsync)
+          rescue error : IO::Error
+            raise error unless error.os_error.in?(Errno::EINVAL, Errno::EACCES, Errno.new(LibC::ENOTSUP))
+          end
+        {% end %}
       end
 
       private def open_staging_file(storage_location : String) : {String, File}

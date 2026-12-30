@@ -14,6 +14,20 @@ module Gemma::Grant
       new_record || matches_row
     end
 
+    # A save that writes every column also writes the attachments it left alone,
+    # so those have to match the row as well.
+    # collar: none, save_stops_anywhere_spec walks this decision through every save of a record.
+    def self.must_compare?(edited : Bool, writes_every_column : Bool) : Bool
+      edited || writes_every_column
+    end
+
+    # Without an answer to COMMIT the row may name the new files, so they stay.
+    # A file too many can be found later; a lost one cannot be brought back.
+    # Every lost connection is closed by the time a rollback's undo runs.
+    def self.can_delete_promoted?(connection_is_lost : Bool) : Bool
+      !connection_is_lost
+    end
+
     def self.can_delete?(enclosing_transaction : Bool, retained : Bool) : Bool
       !enclosing_transaction && !retained
     end

@@ -117,7 +117,11 @@ module Gemma
       #
       # The attachment keeps its assignments (a new file, or a removal) and
       # is marked changed, so the next save writes them again.
-      def restore_state_after_rollback(entry : RecordedSave(T)) : T
+      #
+      # *can_delete_promoted_files* is false when the outcome of the COMMIT is
+      # unknown. The promoted files then stay, since the row may name them.
+      # collar: none, internal rollback step; files_survive_stops_spec and spec/integration/servers run both outcomes through #save.
+      def restore_state_after_rollback(entry : RecordedSave(T), can_delete_promoted_files : Bool = true) : T
         unless entry.was_rolled_back?
           entry.was_rolled_back = true
           @list_of_recorded_saves.delete(entry)
@@ -127,7 +131,11 @@ module Gemma
             elsif owned
               delete_after_failure(cached)
             end
-            delete_after_failure(promoted)
+            if can_delete_promoted_files
+              delete_after_failure(promoted)
+            else
+              Gemma::Log.warn { "kept #{promoted.storage_name}:#{promoted.storage_location}: the connection was lost, so its row may be committed" }
+            end
           end
           @has_changed = true
         end

@@ -22,3 +22,6 @@ development_dependencies:
   grant:
     github: crimson-knight/grant
     commit: 2d187a4f2e6a9daa7664a34aa90c6786dc3f46b2 # v0.32.6
+  mysql:
+    github: crimson-knight/crystal-mysql
+    commit: afe68eb535ab65347aaf4ad1b46409a05f6214d5 # Grant 0.32.6's MySQL driver, v0.22.2

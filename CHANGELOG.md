@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- A file saved with a Grant record stays when the connection is lost while the
+  database stores the row. The program cannot tell whether the row was stored,
+  so the file is kept, and the record keeps its draft for another try.
+- A Grant model that writes every column on each save now compares all of its
+  attachments with the row first. When someone else has changed one, the save
+  is refused with "was changed by someone else; reload and try again".
+- `Gemma::Storage::FileSystem` puts a file and the names of its folders on the
+  disk before `write_file` returns, so a power cut cannot take away a file that
+  a saved row names. Each write waits for the disk.
+
 ## 0.8.0
 
 - Saved files survive until the outer transaction commits. Failed saves keep drafts for retry.

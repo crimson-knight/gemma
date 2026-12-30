@@ -20,6 +20,11 @@ shards:
     version: 0.10.6
     checksum: sha256-v2:a4d4122ca665db1ee2a15699b2aba8134ac1e8b1e15720e0940b8bbb81d4e58d
 
+  mysql:
+    git: https://github.com/crimson-knight/crystal-mysql.git
+    version: 0.22.2+git.commit.afe68eb535ab65347aaf4ad1b46409a05f6214d5
+    checksum: sha256-v2:0e45be4225673089b5674125d4025aed59c69c8394aebcf411ca8b50dca74ab0
+
   webmock:
     git: https://github.com/manastech/webmock.cr.git
     version: 0.14.0+git.commit.42b347cdd64e13193e46167a03593944ae2b3d20
