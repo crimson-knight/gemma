@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
 
 export CRYSTAL_WORKERS=1
-export CRYSTAL_CACHE_DIR="$PWD/.crystal-cache/api-card-probes"
+export CRYSTAL_CACHE_DIR="${CRYSTAL_CACHE_DIR:-$PWD/.cc}"
 
 probe_count=0
 error_count=0

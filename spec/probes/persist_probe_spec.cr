@@ -5,22 +5,22 @@ require "../grant_helper"
 describe "persist probe" do
   before_each { reset_storages }
 
-  it "writes has_one_attached's column in the same save" do
+  it "writes has_one_attached_file's column in the same save" do
     user = IntegrationUser.new
     user.avatar = IO::Memory.new("hello")
     user.save || raise "setup: save failed"
 
     reloaded = IntegrationUser.find!(user.id)
     reloaded.avatar_data.should_not be_nil
-    reloaded.avatar.try(&.storage_key).should eq("store")
+    reloaded.avatar.try(&.storage_name).should eq("permanent")
   end
 
-  it "writes has_many_attached's column in the same save" do
+  it "writes has_many_attached_files's column in the same save" do
     post = IntegrationPost.new
-    post.images = [IO::Memory.new("one"), IO::Memory.new("two")]
+    post.list_of_images = [IO::Memory.new("one"), IO::Memory.new("two")]
     post.save || raise "setup: save failed"
 
-    IntegrationPost.find!(post.id).images.size.should eq(2)
+    IntegrationPost.find!(post.id).list_of_images.size.should eq(2)
   end
 
   it "deletes the cached copy once the file is promoted" do
@@ -28,7 +28,7 @@ describe "persist probe" do
     user.avatar = IO::Memory.new("hello")
     user.save || raise "setup: save failed"
 
-    memory_storage("cache").store.size.should eq(0)
+    memory_storage("temporary").contents_by_storage_location.size.should eq(0)
   end
 
   it "stores nothing permanently when validation fails" do
@@ -37,7 +37,7 @@ describe "persist probe" do
 
     profile.save.should be_false
     profile.errors.map(&.to_s).should eq(["Avatar is too large (maximum is 3 bytes)"])
-    memory_storage("store").store.size.should eq(0)
+    memory_storage("permanent").contents_by_storage_location.size.should eq(0)
   end
 
   it "rejects a text file when only images are accepted" do

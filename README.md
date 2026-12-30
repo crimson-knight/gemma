@@ -1,5 +1,7 @@
 # Gemma
 
+[Upgrading to 0.8.0](UPGRADE-0.8.md)
+
 [![GitHub release](https://img.shields.io/github/release/crimson-knight/gemma.svg)](https://github.com/crimson-knight/gemma/releases/)
 [![GitHub license](https://img.shields.io/github/license/crimson-knight/gemma)](https://github.com/crimson-knight/gemma/blob/master/LICENSE)
 
@@ -15,7 +17,7 @@ This is a fork from [JetRockets](https://github.com/jetrockets/shrine.cr)
    dependencies:
      gemma:
        github: crimson-knight/gemma
-       commit: fc63bfa2528f16176c9af01a566121771595f7f2
+       commit: <verified full commit for Gemma 0.8.0>
    ```
 
 2. Run `minecart install`, review and commit `shard.lock`, then use
@@ -36,20 +38,29 @@ Configure the storages once at boot (in an Amber app,
 
 ```crystal
 Gemma.configure do |config|
-  config.storages["cache"] = Gemma::Storage::FileSystem.new("uploads", prefix: "cache")
-  config.storages["store"] = Gemma::Storage::FileSystem.new("uploads", prefix: "store")
+  config.temporary_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "cache")
+  config.permanent_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "store")
 end
 ```
+
+Here `temporary` and `permanent` are storage roles. A URL of `/store/photo.jpg`
+points to `uploads/store/photo.jpg` on disk. Keep `uploads/cache` private.
+With `subdirectory: nil`, `url_of_file_at` returns the encoded absolute
+filesystem path for server use only. Keep it out of pages and API responses.
+For a public address, configure a subdirectory that your server serves.
+Gemma refuses symbolic links anywhere below the configured directory,
+including links to another file inside it. Expiration skips links.
+Give only the app write access so paths stay put during each operation.
 
 Then upload any `IO` (a file, a request body, a socket) to a storage by
 name. Gemma streams it once, counts its size and reads its MIME type from
 the bytes:
 
 ```crystal
-uploaded_file = Gemma.upload(file, "store")
-uploaded_file.size      # => 753
-uploaded_file.mime_type # => "image/png"
-uploaded_file.url       # => "/uploads/store/0f1e...a9.png"
+stored_file = Gemma.upload_to_storage_named("permanent", file)
+stored_file.size_in_bytes      # => 753
+stored_file.mime_type # => "image/png"
+stored_file.url       # => "/store/0f1e...a9.png"
 ```
 
 The client's filename and custom fields can be passed; Gemma sanitizes the
@@ -58,25 +69,25 @@ filename and ignores attempts to set `size`, `mime_type`, `width` or
 client's claim for unrecognized bytes; see Determine MIME Type):
 
 ```crystal
-Gemma.upload(file, "store", filename: "photo.png", metadata: {"album" => "trips"})
+Gemma.upload_to_storage_named("permanent", file, original_filename: "photo.png", custom_metadata: {"album" => "trips"})
 ```
 
 In an Amber controller, pass the multipart part itself so the client's
 filename and `Content-Type` come along:
 
 ```crystal
-Gemma.upload(params.files["avatar"], "cache")
+Gemma.upload_to_storage_named("temporary", params.files["avatar"])
 ```
 
 A stored file is a value. Open it, download it to a tempfile, or store its
 JSON (`{"id": ..., "storage_key": ..., "metadata": {...}}`) in a text column:
 
 ```crystal
-uploaded_file.open(&.gets_to_end)
-uploaded_file.download { |tempfile| tempfile.path }
+stored_file.open_for_reading(&.gets_to_end)
+stored_file.download_to_temporary_file { |tempfile| tempfile.path }
 
-json = uploaded_file.to_json
-same_file = Gemma::UploadedFile.from_json(json)
+json = stored_file.to_json
+same_file = Gemma::StoredFile.from_json(json)
 ```
 
 ### Custom uploaders
@@ -86,23 +97,28 @@ size of uploads and stores them under a directory:
 
 ```crystal
 class AvatarUploader < Gemma::Uploader
-  def max_size : Int64?
-    5_000_000_i64
+  def maximum_file_size_in_bytes : UInt64?
+    5_000_000_u64
   end
 
-  def generate_location(metadata : Gemma::Metadata) : String
+  def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
     File.join("avatars", super)
   end
 end
 
-AvatarUploader.upload(file, "store")
+AvatarUploader.upload_to_storage_named("permanent", file)
 ```
 
-An upload past `max_size` raises `Gemma::FileTooLarge` while it streams, and
-nothing is left in storage. `upload(io, "store", max_size: ...)` sets a limit
+An upload past `maximum_file_size_in_bytes` raises `Gemma::FileExceedsMaximumSizeError` while it streams, and
+nothing is left in storage. `Gemma.upload_to_permanent_storage(io, maximum_file_size_in_bytes: ...)` sets a limit
 for one call.
 
 ### S3 storage
+
+Gemma 0.8.0 does not support temporary AWS session tokens or a choice of
+minimum TLS version. HTTPS uses the system defaults without requiring TLS 1.3.
+Choose an HTTPS endpoint for production. An `http://` endpoint sends requests
+in cleartext without a separate opt-in.
 
 #### Creating a Client
 
@@ -114,54 +130,64 @@ needs no XML library and no extra shard.
 client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret")
 ```
 
-For S3 compatible services, like DigitalOcean Spaces or MinIO, set a custom endpoint:
+For S3 compatible services, like DigitalOcean Spaces or MinIO, set a custom endpoint_url:
 
 ```crystal
-client = Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint: "https://nyc3.digitaloceanspaces.com")
-client = Gemma::Storage::S3::Client.new("us-east-1", "key", "secret", endpoint: "http://localhost:9000")
+client = Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint_url: "https://nyc3.digitaloceanspaces.com")
+client = Gemma::Storage::S3::Client.new("us-east-1", "key", "secret", endpoint_url: "http://localhost:9000")
 ```
 
 The client addresses buckets in one of two styles:
 
-- `:virtual_hosted` (`https://<bucket>.<endpoint host>/<key>`), the default for AWS and
+- `:bucket_in_host_name` (`https://<bucket>.<endpoint host>/<key>`), the default for AWS and
   DigitalOcean Spaces. Spaces presigned URLs only work in this style.
-- `:path` (`https://<endpoint host>/<bucket>/<key>`), the default for any other endpoint
+- `:bucket_in_path` (`https://<endpoint host>/<bucket>/<key>`), the default for any other endpoint
   such as MinIO. Choose it on AWS for bucket names that contain dots.
 
 ```crystal
-client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret", addressing_style: :path)
+client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret", addressing_style: :bucket_in_path)
 ```
 
-A request that fails raises `Gemma::Storage::S3::ResponseError`, whose message holds the
+A request that fails raises `Gemma::Storage::S3::UnexpectedResponseError`, whose message holds the
 HTTP status and the raw response body (`#status_code`, `#response_body`).
-`Gemma::Storage::S3#open` raises `Gemma::FileNotFound` for a missing object.
+`Gemma::Storage::S3#open_file_for_reading` raises `Gemma::FileNotFoundInStorageError` for a missing object.
 
 #### Create a S3 storage
 
 The storage is initialized by providing your bucket and client:
 
 ```crystal
-storage = Gemma::Storage::S3.new(bucket: "bucket_name", client: client, prefix: "prefix")
+storage = Gemma::Storage::S3.new(bucket_name: "bucket_name", client: client, key_prefix: "prefix")
 ```
 
-Sometimes you'll want to add additional upload options to all S3 uploads. You can do that by passing the :upload_options option:
+Sometimes you'll want to add additional upload options to all S3 uploads. You can do that by passing `headers_sent_with_each_upload:`:
 
 ```crystal
-storage = Gemma::Storage::S3.new(bucket: "bucket_name", client: client, upload_options: { "x-amz-acl"=> "public-read" })
+storage = Gemma::Storage::S3.new(bucket_name: "bucket_name", client: client, headers_sent_with_each_upload: { "x-amz-acl"=> "public-read" })
 ```
 
 You can tell S3 storage to make uploads public:
 
 ```crystal
-storage = Gemma::Storage::S3.new(bucket: "bucket_name", client: client, public: true)
+storage = Gemma::Storage::S3.new(bucket_name: "bucket_name", client: client, are_files_public: true)
 ```
 
-`#url` returns a presigned GET URL valid for one day; pass `expires_in:` (a `Time::Span`
+S3 reads stop at 5 GiB by default. Set `maximum_download_size_in_bytes:`
+on the S3 storage to change this limit. A larger object raises
+`Gemma::FileExceedsMaximumSizeError`.
+
+Public storage returns a plain URL. For private objects, `#url_of_file_at`
+returns a presigned GET URL valid for one day. Pass `expires_in:` (a `Time::Span`
 or seconds) to change that:
 
 ```crystal
-storage.url("photo.jpg", expires_in: 1.hour)
+storage.url_of_file_at("photo.jpg", expires_in: 1.hour)
 ```
+
+Gemma checks the bytes before signing the upload. S3 serves recognized PNG,
+JPEG, GIF and WebP inline. It sends everything else, including SVG and PDF,
+as an attachment with type `application/octet-stream`. Signed links last
+from 1 through 604,800 seconds.
 
 ### ORM usage example
 
@@ -186,21 +212,21 @@ class User < Grant::Base
   connection primary
   table users
 
-  include Gemma::Grant::Attachable
-  include Gemma::Grant::AttachmentValidators
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
 
   column id : Int64, primary: true
   column first_name : String?
 
   # Single file attachment; declares `avatar_data`.
-  has_one_attached :avatar
+  has_one_attached_file :avatar
 
   # Multiple file attachments; declares `documents_data`.
-  has_many_attached :documents
+  has_many_attached_files :documents
 
-  validates_attachment_size_of :avatar, maximum: 5_000_000
-  validates_attachment_type_of :avatar, accept: ["image/jpeg", "image/png"]
-  validates_attachment_count_of :documents, maximum: 10
+  validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000_u64
+  validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/jpeg", "image/png"]
+  validates_attached_file_count_of :documents, maximum_number_of_files: 10
 end
 
 user = User.new(first_name: "John")
@@ -209,8 +235,8 @@ File.open("doc1.pdf") { |file| user.add_document(file) }
 File.open("doc2.pdf") { |file| user.add_document(file) }
 user.save! # Promote the cached files and write the columns.
 
-user.avatar_url
-user.documents.map(&.url)
+user.url_of_avatar
+user.list_of_documents.map(&.url)
 ```
 
 The migration adds one TEXT column per attachment:
@@ -223,53 +249,71 @@ ALTER TABLE users ADD COLUMN documents_data TEXT;
 What happens when:
 
 - **Assigning** (`user.avatar = io`, an Amber multipart part, or a
-  `Gemma::CachedFileReference` from a re-rendered form) uploads to the cache
+  `Gemma::TemporaryFileReference` from a re-rendered form) uploads to the cache
   only. A reference is accepted only for a file the cache holds, and its size
   and type are read again from the bytes.
-- **Saving** promotes the cached file to the store in `before_save` and
+- **Saving** promotes the cached file inside the save transaction and
   writes the column in the same statement.
-- **After the save commits**, the replaced file, removed files and the cached
-  copy are deleted. If the save rolls back, or a callback raises, the
+- **After the outer transaction commits**, Gemma deletes replaced files,
+  removed files and temporary copies it owns. If the save rolls back, or a callback raises, the
   promoted file is deleted and the stored one is kept.
-- **`remove_document(file)`, `clear_documents`, `user.avatar = nil`** change
-  only the record; files are deleted after the next save commits.
+- **`remove_document(file)`, `remove_all_documents`, `user.remove_avatar`** change
+  the record. Saved files remain until the outer commit.
 - **Destroying** deletes the stored files after the destroy commits.
 - **Setting `avatar_data` directly** is refused at save, because it would
   skip the checks assignment makes.
 
 A cached reference works like a bearer token: whoever holds its id can
 attach that cached file. The ids are 128 random bits, so keep them in the
-form that uploaded the file and out of logs and URLs. Files cached for a form
-that is never saved stay in the cache; expire them with a storage lifecycle
-rule on the cache prefix.
+form that uploaded the file and out of logs and URLs. A form can reuse its temporary reference until cleanup.
 
-Validators (`validates_attachment_presence_of`, `_size_of`, `_type_of`,
+At app start and daily, call `Gemma.delete_temporary_files_older_than(2.days)` with
+an age longer than a form or a retry can stay open. Memory and FileSystem
+return the number of older temporary files deleted. Disk cleanup skips
+symbolic links. For S3 temporary storage, set a bucket lifecycle rule.
+
+A blank string or a nameless, zero-byte field keeps the file. A nameless part with bytes uploads normally. Call
+`user.remove_avatar` to clear it. If another writer changed that attachment
+since the row was loaded, `save` returns `false`. The message in
+`user.errors[:avatar]` is “was changed by someone else; reload and try again”.
+Show the conflict before calling `reload`, which discards pending edits.
+A rollback keeps edits available for another save. After a reload takes another writer’s version, rollback restores the original attachment and releases the displaced draft.
+
+Use `dup` for a new record with its own files. It copies bytes to temporary
+storage, so it can perform I/O and raise. Use `clone` for another draft of
+the same row. Each draft can be edited independently.
+
+Validators (`validates_attached_file_presence_of`, `_size_of`, `_type_of`,
 `_dimensions_of`, `_count_of`) are Grant rules and take `on:`, `if:`,
 `unless:` and `strict:`. A file whose size, type or dimensions Gemma could
 not read fails the rule that needs them.
 
-`has_many_attached :documents, singular: document_file` names the helpers
+`has_many_attached_files :list_of_documents` keeps `list_of_documents` and
+`list_of_documents=` and stores file references in `list_of_documents_data`.
+The same rule applies to `collection_of_` and `array_of_`. Helpers use the
+words after the prefix, as in `add_document` and `remove_all_documents`.
+`has_many_attached_files :documents, name_of_one_file: document_file` names the helpers
 `add_document_file` and `remove_document_file`.
 
 #### Other ORMs
 
 Store the file's JSON in a text column and attach through
-`Gemma::Attacher`, which caches an upload and promotes it to permanent
+`Gemma::FileAttachment`, which caches an upload and promotes it to permanent
 storage:
 
 ```crystal
-attacher = Gemma::Attacher.new
-attacher.assign(file)        # uploads to "cache"
-attacher.promote_and_cleanup # copies to "store", deletes a replaced file
-column_value = attacher.column_data
+attachment = Gemma::FileAttachment.new
+attachment.attach_new_upload(file)        # uploads to "temporary"
+attachment.store_permanently_and_delete_replaced_file # copies to "permanent", deletes a replaced file
+column_value = attachment.json_for_database_column
 
-attacher = Gemma::Attacher.from_column(column_value)
-attacher.file.try(&.url)
+attachment = Gemma::FileAttachment.load_from_database_column(column_value)
+attachment.attached_file.try(&.url)
 ```
 
-## Plugins
+## Uploader features
 
-Plugins are modules an uploader includes. Without any, every upload records
+UploaderFeatures are modules an uploader includes. Without any, every upload records
 its size (counted while it streams) and its MIME type (from Gemma's built-in
 magic-byte sniffer, which needs no external command).
 
@@ -280,32 +324,32 @@ are stored without dimensions.
 
 ```crystal
 class ImageUploader < Gemma::Uploader
-  include Gemma::Plugins::StoreDimensions
+  include Gemma::UploaderFeatures::RecordImageDimensions
 end
 
-image = ImageUploader.upload(file, "store")
-image.width      # => 300 (Int32?)
-image.height     # => 300
-image.dimensions # => {300, 300}
+image = ImageUploader.upload_to_storage_named("permanent", file)
+image.width_in_pixels      # => 300 (UInt32?)
+image.height_in_pixels     # => 300
+image.dimensions_in_pixels # => {300, 300}
 ```
 
 | Tool       | Description |
 | ---------- | ----------- |
-| `Header`   | (**Default**) Gemma's header reader for PNG, GIF, JPEG (baseline and progressive), WebP and BMP. No external command. |
-| `Identify` | Runs ImageMagick's `identify` on the upload's first bytes. Opt-in; it needs ImageMagick installed. |
+| `ImageHeader`   | (**Default**) Gemma's header reader for PNG, GIF, JPEG (baseline and progressive), WebP and BMP. No external command. |
+| `IdentifyCommand` | Runs ImageMagick's `identify` on the upload's first bytes. Opt-in; it needs ImageMagick installed. |
 
 Choose a tool by overriding the class method:
 
 ```crystal
 class PosterUploader < Gemma::Uploader
-  include Gemma::Plugins::StoreDimensions
+  include Gemma::UploaderFeatures::RecordImageDimensions
 
-  def self.dimensions_tool : Gemma::Plugins::StoreDimensions::Tools
-    Gemma::Plugins::StoreDimensions::Tools::Identify
+  def self.tool_used_to_read_dimensions : Gemma::UploaderFeatures::RecordImageDimensions::DimensionsTool
+    Gemma::UploaderFeatures::RecordImageDimensions::DimensionsTool::IdentifyCommand
   end
 end
 
-PosterUploader.dimensions_tool # => Identify
+PosterUploader.tool_used_to_read_dimensions # => IdentifyCommand
 ```
 
 ### Determine MIME Type
@@ -314,32 +358,40 @@ Chooses how the MIME type is detected.
 
 ```crystal
 class DocumentUploader < Gemma::Uploader
-  include Gemma::Plugins::DetermineMimeType
+  include Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool
 
-  def self.mime_type_tool : Gemma::Plugins::DetermineMimeType::Tools
-    Gemma::Plugins::DetermineMimeType::Tools::File
+  def self.tool_used_to_detect_mime_type : Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool::MimeTypeTool
+    Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool::MimeTypeTool::FileCommand
   end
 end
 
-DocumentUploader.mime_type_tool             # => File
-DocumentUploader.upload(file, "store").mime_type # => "application/pdf"
+DocumentUploader.tool_used_to_detect_mime_type             # => FileCommand
+DocumentUploader.upload_to_storage_named("permanent", file).mime_type # => "application/pdf"
 ```
 
 | Tool          | Description |
 | ------------- | ----------- |
-| `MagicBytes`  | (**Default**) Gemma's built-in sniffer: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF, AVIF, SVG, PDF, MP3, M4A, WAV, FLAC, Ogg, MP4, QuickTime, WebM, ZIP and UTF-8 text. Anything else gives `nil`. |
-| `File`        | Runs the `file` command on the upload's first bytes. Opt-in; it needs `file` installed. |
-| `Mime`        | The client filename's extension, through `MIME.from_filename?`. |
-| `ContentType` | The client's declared `Content-Type`. |
+| `FirstBytesOfFile`  | (**Default**) Gemma's built-in sniffer: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF, AVIF, SVG, PDF, MP3, M4A, WAV, FLAC, Ogg, MP4, QuickTime, WebM, ZIP and UTF-8 text. Anything else gives `nil`. |
+| `FileCommand`        | Runs the `file` command on the upload's first bytes. Opt-in; it needs `file` installed. |
+| `FilenameExtension`        | The client filename's extension, through `MIME.from_filename?`. |
+| `ContentTypeDeclaredByClient` | The client's declared `Content-Type`. |
 
-`Mime` and `ContentType` are the client's claims, so Gemma uses them only for
-bytes the sniffer does not recognize, and answers `application/octet-stream`
-instead of a type a browser runs (HTML, XHTML, XML, SVG, JavaScript).
+`FilenameExtension` and `ContentTypeDeclaredByClient` are the client's claims, so Gemma uses them only for
+bytes the sniffer does not recognize. Gemma keeps PNG, JPEG, GIF, WebP and
+other image/, audio/, video/ and font/ types whose names contain neither
+xml nor svg. It also keeps application/pdf, application/zip, application/json,
+text/plain, text/csv and the Microsoft Office document types for DOC, DOCX,
+XLS, XLSX, PPT and PPTX. Every other claim becomes `application/octet-stream`.
+
+Both external commands have a 10-second deadline and a 64 KiB output cap.
+Gemma runs `identify` on the first frame of recognized PNG, JPEG, GIF,
+WebP, BMP and TIFF content. It uses ping mode and limits memory to 256 MiB,
+mapped memory to 512 MiB and disk to 1 GiB.
 
 ### Custom metadata
 
-Override `custom_metadata` to store your own fields. It reads the upload's
-first bytes (`Gemma::SNIFF_BYTES`, 256 KiB) and sees the metadata found so
+Override `read_custom_metadata_from` to store your own fields. It reads the upload's
+first bytes (`Gemma::NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE`, 256 KiB) and sees the metadata found so
 far. Built-in fields (`size`, `mime_type`, `width`, `height`, `filename`)
 always come from the file and cannot be set this way.
 
@@ -347,76 +399,35 @@ always come from the file and cannot be set this way.
 require "digest/sha256"
 
 class SignedUploader < Gemma::Uploader
-  def custom_metadata(io : IO, metadata : Gemma::Metadata) : Hash(String, String)
-    {"signature" => Digest::SHA256.hexdigest(io.getb_to_end)}
+  def read_custom_metadata_from(first_bytes_of_file : IO, metadata : Gemma::FileMetadata) : Hash(String, String)
+    {"signature" => Digest::SHA256.hexdigest(first_bytes_of_file.getb_to_end)}
   end
 end
 
-signed = SignedUploader.upload(file, "store")
-signed.metadata.extra["signature"]
+signed = SignedUploader.upload_to_storage_named("permanent", file)
+signed.metadata.custom_metadata["signature"]
 ```
 
-### Upgrading from Gemma 0.6 plugins
+### Custom column formats
 
-`load_plugin` and `finalize_plugins!` were removed; using them is a compile
-error that names the replacement. `include Gemma::Plugins::StoreDimensions`
-replaces `load_plugin(Gemma::Plugins::StoreDimensions, ...)`, a
-`custom_metadata` override replaces `AddMetadata` (it runs after the
-plugins, so it sees `width` and `height`), and the `Column` plugin's
-methods are built into `Gemma::Attacher` and read and write the
-`UploadedFile` JSON. An app that stored columns with its own
-`column_serializer` overrides `load_column` and `column_data` in its
-uploader's attacher:
+For a custom text format, define the reader and writer together on your uploader's attachment class. Use this reader for trusted database columns.
 
 ```crystal
 class LegacyUploader < Gemma::Uploader
-  class Attacher
-    def column_data : String?
-      file.try { |stored| "#{stored.storage_key}:#{stored.id}" }
+  class FileAttachment
+    def json_for_database_column : String?
+      attached_file.try { |stored| "#{stored.storage_name}:#{stored.storage_location}" }
     end
 
-    def load_column(data : String) : Gemma::UploadedFile?
-      storage_key, id = data.split(':', 2)
-      load_data(Gemma::UploadedFile.new(id, storage_key))
+    def self.load_from_database_column(json : String) : self
+      storage_name, storage_location = json.split(':', 2)
+      new(Gemma::StoredFile.new(storage_location, storage_name))
     end
   end
 end
 
-LegacyUploader::Attacher.from_column("store:a1b2.png").column_data
+LegacyUploader::FileAttachment.load_from_database_column("permanent:a1b2.png").json_for_database_column
 ```
-
-## Feature Progress
-
-In no particular order, features that have been implemented and are planned.
-Items not marked as completed may have partial implementations.
-
-- [x] Gemma
-- [x] Gemma::UploadedFile
-  - [x] ==
-  - [x] #original_filename
-  - [x] #extension
-  - [x] #size
-  - [x] #mime_type
-  - [x] #url
-  - [x] #exists?
-  - [x] #open
-  - [x] #download
-  - [x] #stream
-  - [x] #replace
-  - [x] #delete
-- [x] Gemma::Attacher
-- [ ] Gemma::Attachment
-- [x] Gemma::Storage
-  - [x] Gemma::Storage::Memory
-  - [x] Gemma::Storage::FileSystem
-  - [x] Gemma::Storage::S3
-- [ ] Uploaders
-  - [x] Custom uploaders
-  - [ ] Derivatives
-- [x] ORM adapters
-  - [x] `Grant` [https://github.com/crimson-knight/grant](https://github.com/crimson-knight/grant) - **Full Support with Validations**
-- [x] Plugins
-- [ ] Background processing
 
 ## Contributing
 

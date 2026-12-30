@@ -2,7 +2,7 @@ module Gemma
   # Cleans a client-supplied filename before Gemma stores it as metadata or
   # sends it in a `Content-Disposition` header.
   module Filename
-    MAX_BYTES = 255
+    MAX_BYTES = 255_u8
 
     # Bidirectional-text controls that can make "gpj.exe" display as
     # "exe.jpg".
@@ -13,11 +13,11 @@ module Gemma
     # when nothing usable is left.
     #
     # ```
-    # Gemma::Filename.sanitize("../../etc/passwd")        # => "passwd"
-    # Gemma::Filename.sanitize("C:\\Users\\a\\photo.jpg") # => "photo.jpg"
-    # Gemma::Filename.sanitize("   ")                     # => nil
+    # Gemma::Filename.remove_unsafe_characters_from("../../etc/passwd")        # => "passwd"
+    # Gemma::Filename.remove_unsafe_characters_from("C:\\Users\\a\\photo.jpg") # => "photo.jpg"
+    # Gemma::Filename.remove_unsafe_characters_from("   ")                     # => nil
     # ```
-    def self.sanitize(filename : String?) : String?
+    def self.remove_unsafe_characters_from(filename : String?) : String?
       return unless filename
 
       cleaned = filename.scrub.split(/[\/\\]/).last
@@ -27,12 +27,17 @@ module Gemma
       truncate(cleaned)
     end
 
+    # Checks the suffix without its leading dot.
+    def self.safe_extension?(extension : String) : Bool
+      extension.bytesize <= 16 && extension.matches?(/\A[A-Za-z0-9]+\z/)
+    end
+
     # Cuts *filename* to `MAX_BYTES`, keeping a short extension whole.
     private def self.truncate(filename : String) : String
       return filename if filename.bytesize <= MAX_BYTES
 
       extension = File.extname(filename)
-      extension = "" if extension.bytesize > 16
+      extension = "" unless safe_extension?(extension.lchop('.'))
       stem = filename.rchop(extension)
       stem = stem.byte_slice(0, MAX_BYTES - extension.bytesize).scrub("")
       stem + extension

@@ -3,7 +3,7 @@ require "../../../spec_helper"
 private CLIENT_SPEC_SIGNED_AT = Time.utc(2013, 5, 24)
 
 # Recomputes a SigV4 signature from an expected canonical request, without
-# going through `SignatureV4`, so the spec checks the client's canonical
+# going through `SignatureVersion4`, so the spec checks the client's canonical
 # request and host header independently.
 private def expected_signature(canonical_request : String, secret_key : String, region : String, signed_at : Time) : String
   date = signed_at.to_s("%Y%m%d")
@@ -20,16 +20,16 @@ describe Gemma::Storage::S3::Client do
   describe "addressing styles" do
     it "defaults to virtual-hosted on AWS" do
       client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret")
-      request, _signature = client.sign_request("GET", "examplebucket", "photos/a.jpg", HTTP::Headers.new, nil, CLIENT_SPEC_SIGNED_AT)
+      request, _signature = client.build_signed_request("GET", "examplebucket", "photos/a.jpg", HTTP::Headers.new, nil, CLIENT_SPEC_SIGNED_AT)
 
-      client.addressing_style.should eq(Gemma::Storage::S3::AddressingStyle::VirtualHosted)
+      client.addressing_style.should eq(Gemma::Storage::S3::AddressingStyle::BucketInHostName)
       request.headers["Host"].should eq("examplebucket.s3.us-east-2.amazonaws.com")
       request.resource.should eq("/photos/a.jpg")
     end
 
     it "uses path-style on AWS when asked" do
-      client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret", addressing_style: :path)
-      request, signature = client.sign_request("GET", "examplebucket", "photos/a.jpg", HTTP::Headers.new, nil, CLIENT_SPEC_SIGNED_AT)
+      client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret", addressing_style: :bucket_in_path)
+      request, signature = client.build_signed_request("GET", "examplebucket", "photos/a.jpg", HTTP::Headers.new, nil, CLIENT_SPEC_SIGNED_AT)
 
       request.headers["Host"].should eq("s3.us-east-2.amazonaws.com")
       request.resource.should eq("/examplebucket/photos/a.jpg")
@@ -39,29 +39,29 @@ describe Gemma::Storage::S3::Client do
     end
 
     it "defaults to virtual-hosted for DigitalOcean Spaces" do
-      client = Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint: "https://nyc3.digitaloceanspaces.com")
-      client.addressing_style.should eq(Gemma::Storage::S3::AddressingStyle::VirtualHosted)
+      client = Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint_url: "https://nyc3.digitaloceanspaces.com")
+      client.addressing_style.should eq(Gemma::Storage::S3::AddressingStyle::BucketInHostName)
     end
 
     it "defaults to path-style for other endpoints and signs the port in Host" do
-      client = Gemma::Storage::S3::Client.new("us-east-1", "key", "secret", endpoint: "http://localhost:9000")
-      request, signature = client.sign_request("PUT", "gemma", "a.txt", HTTP::Headers.new, "hi".to_slice, CLIENT_SPEC_SIGNED_AT)
+      client = Gemma::Storage::S3::Client.new("us-east-1", "key", "secret", endpoint_url: "http://localhost:9000")
+      request, signature = client.build_signed_request("PUT", "gemma", "a.txt", HTTP::Headers.new, "hi".to_slice, CLIENT_SPEC_SIGNED_AT)
 
-      client.addressing_style.should eq(Gemma::Storage::S3::AddressingStyle::Path)
+      client.addressing_style.should eq(Gemma::Storage::S3::AddressingStyle::BucketInPath)
       request.headers["Host"].should eq("localhost:9000")
       request.resource.should eq("/gemma/a.txt")
       signature.canonical_request.should contain("host:localhost:9000\n")
     end
 
     it "rejects an endpoint without a scheme" do
-      expect_raises(ArgumentError) { Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint: "nyc3.digitaloceanspaces.com") }
+      expect_raises(ArgumentError, %(S3 endpoint must be an absolute http(s) URL, got "nyc3.digitaloceanspaces.com")) { Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint_url: "nyc3.digitaloceanspaces.com") }
     end
   end
 
   describe "#presigned_url" do
     it "reproduces the S3 documentation example with a virtual-hosted client" do
       client = Gemma::Storage::S3::Client.new("us-east-1", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-        endpoint: "https://s3.amazonaws.com", addressing_style: :virtual_hosted)
+        endpoint_url: "https://s3.amazonaws.com", addressing_style: :bucket_in_host_name)
 
       client.presigned_url("examplebucket", "test.txt", expires_in: 86_400.seconds, signed_at: CLIENT_SPEC_SIGNED_AT).should eq(
         "https://examplebucket.s3.amazonaws.com/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256" \
@@ -72,7 +72,7 @@ describe Gemma::Storage::S3::Client do
 
     it "signs a DigitalOcean Spaces URL for the bucket subdomain (the HappyCoach patch)" do
       secret = "spaces-secret" # secret-scan-gate:allow (fixture, not a credential)
-      client = Gemma::Storage::S3::Client.new("nyc3", "DO00EXAMPLE", secret, endpoint: "https://nyc3.digitaloceanspaces.com")
+      client = Gemma::Storage::S3::Client.new("nyc3", "DO00EXAMPLE", secret, endpoint_url: "https://nyc3.digitaloceanspaces.com")
       url = client.presigned_url("happycoachai", "production/a b.jpg", expires_in: 1.hour, signed_at: CLIENT_SPEC_SIGNED_AT)
 
       query = "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=DO00EXAMPLE%2F20130524%2Fnyc3%2Fs3%2Faws4_request" \

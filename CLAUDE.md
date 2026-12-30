@@ -9,7 +9,7 @@ Gemma is a Crystal file attachment toolkit inspired by Ruby's Shrine gem. It pro
 ### Main Components
 
 1. **Gemma module and `Gemma::Uploader`** (`src/gemma.cr`, `src/gemma/uploader.cr`)
-   - `Gemma` holds settings and module functions (`Gemma.configure`, `Gemma.upload`)
+   - `Gemma` holds settings and module functions (`Gemma.configure`, `Gemma.upload_to_storage_named`)
    - `Gemma::Uploader` streams uploads, detects MIME type and size from the bytes
    - Apps subclass `Gemma::Uploader` and include plugin modules
 
@@ -18,18 +18,18 @@ Gemma is a Crystal file attachment toolkit inspired by Ruby's Shrine gem. It pro
    - `Memory`: In-memory storage (mainly for testing)
    - `S3`: AWS S3 and compatible services (DigitalOcean Spaces, Minio)
 
-3. **UploadedFile** (`src/gemma/uploaded_file.cr`)
+3. **StoredFile** (`src/gemma/stored_file.cr`)
    - Represents uploaded files with metadata
    - Provides methods for file operations (download, delete, url, etc.)
    - JSON serializable for database storage
 
-4. **Attacher** (`src/gemma/attacher.cr`)
+4. **FileAttachment** (`src/gemma/file_attachment.cr`)
    - Manages file attachment lifecycle
    - Handles promotion from cache to permanent storage
 
 5. **Grant ORM Integration** (`src/gemma/grant/`)
    - Complete ActiveStorage-like integration for Grant ORM
-   - Provides `has_one_attached` and `has_many_attached` macros
+   - Provides `has_one_attached_file` and `has_many_attached_files` macros
    - Includes comprehensive validation system
 
 ## Build and Test Commands
@@ -42,13 +42,18 @@ minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
 crystal-alpha spec
 crystal-alpha spec --order random
 crystal-alpha tool format --check src spec examples
-amber-lsp check --since origin/master --root "$PWD"
+BASE=$(git rev-parse origin/master) ruby scripts/check_lint_baseline.rb
+ruby scripts/ci_spec_parts.rb
+ruby -e 'Dir["scripts/*_test.rb"].sort.each { |file| require File.expand_path(file) }'
 crystal-alpha docs
 ```
 
-The default-order suite is available locally with `crystal-alpha spec`.
 To repeat a shuffled run, pass the printed seed to `--order`. Fetch the base
-branch before linting. Substitute its commit for `origin/master` when needed.
+branch before linting. The lint job runs amber-lsp against the 0.8 release
+base and compares counts in `scripts/lint_baseline.txt`. Later changes also
+need clean diagnostics against the PR base, including previously listed
+methods. After adding proof, run `ruby scripts/check_lint_baseline.rb --write`
+to remove resolved entries. The command refuses new or increased findings.
 
 ## Key Implementation Details
 
@@ -57,16 +62,17 @@ branch before linting. Substitute its commit for `origin/master` when needed.
 ```crystal
 Gemma.configure do |config|
   # File system storage
-  config.storages["cache"] = Gemma::Storage::FileSystem.new("uploads", prefix: "cache")
-  config.storages["store"] = Gemma::Storage::FileSystem.new("uploads")
-  
+  config.temporary_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "temporary")
+  config.permanent_storage = Gemma::Storage::FileSystem.new("uploads")
+
   # S3 storage
   client = Gemma::Storage::S3::Client.new("region", "key", "secret")
-  config.storages["s3"] = Gemma::Storage::S3.new(
-    bucket: "my-bucket",
+  archive = Gemma::Storage::S3.new(
+    bucket_name: "my-bucket",
     client: client,
-    prefix: "uploads"
+    key_prefix: "uploads"
   )
+  config.register_additional_storage_named("s3", archive)
 end
 ```
 
@@ -76,9 +82,9 @@ Create custom uploaders by inheriting from `Gemma::Uploader`:
 
 ```crystal
 class ImageUploader < Gemma::Uploader
-  include Gemma::Plugins::StoreDimensions
+  include Gemma::UploaderFeatures::RecordImageDimensions
 
-  def generate_location(metadata : Gemma::Metadata) : String
+  def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
     File.join("images", super)
   end
 end
@@ -90,9 +96,9 @@ Grant 0.32.6 provides its own SQLite engine. Load
 `grant/adapter/sqlite/grant_engine` and reuse the app's primary connection.
 See [Grant setup](GRANT_INTEGRATION.md) for the migration and storage settings.
 
-1. **Attachment Macros**: `has_one_attached` and `has_many_attached`
+1. **Attachment Macros**: `has_one_attached_file` and `has_many_attached_files`
 2. **Validation System**: File size, content type, dimensions, presence
-3. **Automatic Cleanup**: Old files deleted when replaced
+3. **Automatic Cleanup**: Replaced files retire after the outermost commit
 4. **JSON Storage**: The file's JSON in a TEXT column the macro declares
 
 Example usage:
@@ -101,16 +107,16 @@ class User < Grant::Base
   connection primary
   table users
 
-  include Gemma::Grant::Attachable
+  include Gemma::Grant::ModelWithAttachedFiles
 
   column id : Int64, primary: true
-  has_one_attached :avatar # declares avatar_data (TEXT)
+  has_one_attached_file :avatar # declares avatar_data (TEXT)
 end
 ```
 
-Assignment caches; `before_save` promotes and writes the column; replaced
-and cached files are deleted in `after_save_commit`; a rollback deletes the
-promoted file. Validators are `validates_attachment_*_of` Grant rules.
+Assignment caches the upload. The `around_save` callback promotes it and writes
+the column. The outermost commit retires replaced files and owned drafts.
+Rollback deletes the promoted file. Validators are `validates_attached_file_*_of` Grant rules.
 
 ## Common Tasks and Solutions
 
@@ -118,40 +124,40 @@ promoted file. Validators are `validates_attachment_*_of` Grant rules.
 
 1. Create new file in `src/gemma/storage/`
 2. Inherit from `Gemma::Storage::Base`
-3. Implement required methods: `upload`, `open`, `exists?`, `delete`, `url`
+3. Implement required methods: `write_file`, `open_file_for_reading`, `does_file_exist_at?`, `delete_file_at`, `url_of_file_at`
 4. Add tests in `spec/gemma/storage/`
 
-### Creating New Plugin
+### Creating an uploader feature
 
-1. Create a module in `src/gemma/plugins/` that overrides uploader methods
-   (`extract_metadata`, `detect_mime_type`) and calls `super`
+1. Create a module in `src/gemma/uploader_features/` that overrides uploader methods
+   (`read_metadata_from`, `detect_mime_type_from`) and calls `super`
 2. Put class-level methods in a nested `ClassMethods` module, extended from
    the plugin's `macro included`; settings are class methods an uploader overrides
 3. Apps `include` the module in a `Gemma::Uploader` subclass
-4. Add specs in `spec/gemma/plugins/`
+4. Add specs in `spec/gemma/uploader_features/`
 
 ### Fixing Segmentation Faults
 
 Common causes and solutions:
 - **Nil handling**: Always use safe navigation (`?.`) or nil checks
-- **Extension extraction**: Fixed in `src/gemma/uploaded_file.cr`
+- **Extension extraction**: Fixed in `src/gemma/stored_file.cr`
 - **File operations**: Ensure files exist before operations
 
 ### Working with Crystal Macros
 
 Crystal macros differ from Ruby metaprogramming:
-- No named parameters in macros
-- Use `{{name.id}}` for interpolation
+- Use `uploaded_with:` and `name_of_one_file:` to customize the attachment macros
+- Use `{{attachment_name.id}}` for interpolation
 - Escape with `\{{}}` when needed inside strings
 - Be careful with nested macros
 
 ## Important Files and Their Purposes
 
 - **src/gemma.cr**: Main Gemma class with core upload logic
-- **src/gemma/uploaded_file.cr**: File representation and operations
+- **src/gemma/stored_file.cr**: File representation and operations
 - **src/gemma/storage/**: Storage adapter implementations
-- **src/gemma/grant/attachable.cr**: Grant ORM integration macros
-- **src/gemma/grant/validators.cr**: Validation helpers
+- **src/gemma/grant/model_with_attached_files.cr**: Grant ORM integration macros
+- **src/gemma/grant/attached_file_validation_rules.cr**: Validation helpers
 - **spec/**: Crystal specs
 - **examples/**: Usage examples for different scenarios
 - **GRANT_COMPLETE_GUIDE.md**: Comprehensive Grant integration documentation
@@ -164,9 +170,9 @@ Crystal macros differ from Ruby metaprogramming:
    Log.info { "Info message" }
    ```
 
-2. **Test isolation**: Tests use `clear_storages` helper to reset state
+2. **Test isolation**: Tests use `reset_storages` helper to reset state
 
-3. **Metadata inspection**: Use `pp uploaded_file.metadata` to inspect file metadata
+3. **FileMetadata inspection**: Use `stored_file.metadata` to inspect file metadata
 
 4. **Storage debugging**: Memory storage useful for testing without filesystem
 
@@ -176,8 +182,7 @@ Crystal macros differ from Ruby metaprogramming:
 ```crystal
 def create
   file = params.files["avatar"]
-  uploaded = Gemma.upload(file.file, "store", 
-    metadata: { "filename" => file.filename })
+  stored_file = Gemma.upload_to_permanent_storage(file)
 end
 ```
 
@@ -186,12 +191,17 @@ Similar pattern, adapt to Lucky's parameter handling.
 
 ## CI/CD Considerations
 
-- Each pull request runs the suite once in shuffled order, then runs
-  `examples/grant_usage.cr` and `examples/grant_with_validations.cr`.
-  A separate run exercises `spec/gemma/storage/s3_minio_spec.cr` against MinIO.
-- The lint job checks formatting and runs `amber-lsp check` against the pull
-  request base or the previous push tip. Blocking findings fail the job.
-- `guardian.yml` runs the corresponding specs when source or spec files change.
+- Require **Required checks** on pull requests. Markdown-only changes run the
+  document jobs, including the previous and current caller apps. Other changes
+  also run the balanced suite, both Grant examples, MinIO, format, naming,
+  amber-lsp and the minimum Crystal build. Tags, release branches and manual
+  CI runs include the full suite and examples on Apple silicon.
+- Download the timing artifacts and sum JUnit testcase seconds by spec path
+  to refresh `scripts/ci_spec_times.json`. New files use the median.
+- Run **Library release** with library, version and full commit or send a
+  `library-release` repository dispatch with the same client payload fields.
+  Gemma verifies the tag and tests the release in the runner checkout.
+- Publishing uses the GitHub Actions source in Settings → Pages.
 
 ## Useful Chroma Memory Lookups
 
@@ -222,7 +232,7 @@ The Grant integration documentation has been stored in Chroma memory. To retriev
 
 ### Test a specific feature
 ```bash
-crystal-alpha spec --example "has_one_attached"
+crystal-alpha spec --example "has_one_attached_file"
 ```
 
 ### Check what's in uploads directory
@@ -245,14 +255,14 @@ crystal-alpha run examples/grant_with_validations.cr
 
 1. **Plugin System**: Allows extending functionality without modifying core
 2. **Storage Abstraction**: Easy to add new storage backends
-3. **Metadata System**: Flexible key-value storage for file information
+3. **FileMetadata System**: Flexible key-value storage for file information
 4. **Grant Integration**: Seamless ORM integration with familiar Rails-like API
 
 ## Performance Considerations
 
-- Use `move: true` when promoting files to avoid copying
+- Allow space for both copies until the outer transaction commits.
 - Memory storage is fastest for testing
-- S3 storage supports direct uploads for large files
+- S3 stages uploads in a temporary file while computing the payload hash
 - File operations are IO-bound, consider background jobs for large uploads
 
 ## Security Best Practices

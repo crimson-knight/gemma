@@ -8,8 +8,8 @@ require "../src/gemma/grant"
 Grant::Connections << Grant::Adapter::Sqlite.new(name: "primary", url: "sqlite3::memory:")
 
 Gemma.configure do |config|
-  config.storages["cache"] = Gemma::Storage::Memory.new
-  config.storages["store"] = Gemma::Storage::Memory.new
+  config.temporary_storage = Gemma::Storage::Memory.new
+  config.permanent_storage = Gemma::Storage::Memory.new
 end
 
 class Profile < Grant::Base
@@ -17,15 +17,15 @@ class Profile < Grant::Base
   table profiles
   column id : Int64, primary: true
 
-  include Gemma::Grant::Attachable
-  include Gemma::Grant::AttachmentValidators
-  has_one_attached :avatar
-  has_many_attached :documents
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
+  has_one_attached_file :avatar
+  has_many_attached_files :documents
 
-  validates_attachment_presence_of :avatar
-  validates_attachment_type_of :avatar, accept: ["image/png", "image/jpeg"]
-  validates_attachment_size_of :avatar, maximum: 5_000_000_u32
-  validates_attachment_count_of :documents, maximum: 2_u8
+  validates_attached_file_presence_of :avatar
+  validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/png", "image/jpeg"]
+  validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000_u64
+  validates_attached_file_count_of :documents, maximum_number_of_files: 2_u8
 end
 
 # Inserts a private ancillary chunk before IEND so the PNG stays valid at
@@ -66,14 +66,14 @@ end
 File.open(File.join(__DIR__, "../spec/support/300x300.png")) do |image|
   profile.avatar = image
 end
-profile.documents = [IO::Memory.new("one"), IO::Memory.new("two")]
+profile.list_of_documents = [IO::Memory.new("one"), IO::Memory.new("two")]
 raise "Rejected two documents" unless profile.valid?
 profile.add_document(IO::Memory.new("three"))
 raise "Accepted three documents" if profile.save
 
-profile.remove_document(profile.documents.first)
+profile.remove_document(profile.list_of_documents.first)
 profile.save!
 saved = Profile.find!(profile.id)
-raise "Expected two stored documents" unless saved.documents.size == 2
+raise "Expected two stored documents" unless saved.list_of_documents.size == 2
 avatar = saved.avatar || raise "Missing avatar"
 raise "Unexpected avatar type" unless avatar.mime_type == "image/png"

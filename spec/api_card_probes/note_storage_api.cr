@@ -1,13 +1,13 @@
 require "../../src/gemma"
 
 Gemma.configure do |config|
-  config.storages["cache"] = Gemma::Storage::Memory.new
-  config.storages["store"] = Gemma::Storage::Memory.new
+  config.temporary_storage = Gemma::Storage::Memory.new
+  config.permanent_storage = Gemma::Storage::Memory.new
 end
 
-storage : Gemma::Storage::Base = Gemma.find_storage("store")
-uploaded_file : Gemma::UploadedFile = Gemma.upload(IO::Memory.new("content"), "store")
-opened_file : IO = storage.open("content")
-file_url : String = storage.url("content")
-file_exists : Bool = storage.exists?("content")
-storage.delete("content")
+storage : Gemma::Storage::Base = Gemma.find_storage_named("permanent")
+uploaded_file : Gemma::StoredFile = Gemma.upload_to_storage_named("permanent", IO::Memory.new("content"))
+opened_file : IO = storage.open_file_for_reading("content")
+file_url : String = storage.url_of_file_at("content")
+file_exists : Bool = storage.does_file_exist_at?("content")
+storage.delete_file_at("content")

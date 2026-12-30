@@ -13,7 +13,7 @@
 # ```
 # it_reproduces_known_defect "keeps the caller's IO open", fixed_in: "PR 4" do
 #   io = tempfile("x")
-#   uploader.upload(io)
+#   uploader.upload_file(io)
 #   io.closed?.should be_false
 # end
 # ```

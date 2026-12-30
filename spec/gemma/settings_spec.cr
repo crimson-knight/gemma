@@ -13,15 +13,15 @@ describe Gemma::Settings do
     end
   end
 
-  describe "Gemma.find_storage" do
-    it "raises Gemma::StorageNotRegistered for an unknown name" do
-      expect_raises(Gemma::StorageNotRegistered) { Gemma.find_storage("nowhere") }
+  describe "Gemma.find_storage_named" do
+    it "raises Gemma::StorageNotConfiguredError for an unknown name" do
+      expect_raises(Gemma::StorageNotConfiguredError, %(storage "nowhere" isn't registered)) { Gemma.find_storage_named("nowhere") }
     end
   end
 
   describe "uploader subclasses" do
     it "share Gemma's storages" do
-      SettingsSpecUploader.new("store").storage.should be(Gemma.settings.storages["store"])
+      SettingsSpecUploader.new("permanent").storage_written_to.should be(Gemma.settings.permanent_storage)
     end
   end
 end

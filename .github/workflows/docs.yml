@@ -1,64 +1,36 @@
-name: docs
-
+name: Publish documentation
 on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches:
-      - master
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
 
-# Read-only by default; only the deploy job may write, and only gh-pages.
 permissions:
   contents: read
 
 jobs:
-  generate:
+  deploy:
+    if: github.event.repository.has_pages && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: github-pages
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write # secret-scan-gate:allow (a workflow permission)
     steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - name: Pull the pinned toolchain image
-        run: ruby scripts/toolchain_image.rb use
-
-      - name: Install dependencies from the committed lock
-        # `src/gemma/grant.cr` requires Grant, a development dependency, so
-        # the docs build needs the locked shards in lib/.
-        run: docker run --rm -v "$PWD":/app gemma-ci minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
-
-      - name: Generate
-        run: docker run --rm -v "$PWD":/app gemma-ci crystal-alpha docs
-
-      - name: Upload the generated docs
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gemma-docs
           path: docs
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: tar --format=posix -cf "$RUNNER_TEMP/artifact.tar" -C docs .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
           if-no-files-found: error
           retention-days: 1
-
-  deploy:
-    # Publishing pushes to gh-pages, which needs contents: write. Only this
-    # job, and only on a push to master, gets it; it runs no project code.
-    if: github.event_name == 'push'
-    needs: generate
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - name: Download the generated docs
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: gemma-docs
-          path: docs
-
-      - name: Deploy
-        uses: JamesIves/github-pages-deploy-action@6c2d9db40f9296374acc17b90404b6e8864128c8 # v4.7.3
-        with:
-          branch: gh-pages
-          folder: docs
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

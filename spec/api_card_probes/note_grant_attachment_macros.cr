@@ -8,21 +8,21 @@ class GemmaAPICardImage < Grant::Base
 
   column id : Int64, primary: true
 
-  include Gemma::Grant::Attachable
+  include Gemma::Grant::ModelWithAttachedFiles
 
-  has_one_attached :avatar
-  has_many_attached :documents
+  has_one_attached_file :avatar
+  has_many_attached_files :documents
 end
 
 image = GemmaAPICardImage.new
-avatar : Gemma::UploadedFile? = image.avatar
-avatar_url : String? = image.avatar_url
-avatar_changed : Bool = image.avatar_changed?
+avatar : Gemma::StoredFile? = image.avatar
+url_of_avatar : String? = image.url_of_avatar
+avatar_changed : Bool = image.has_avatar_changed?
 image.avatar = IO::Memory.new("avatar")
 
 image.add_document(IO::Memory.new("document"))
-list_of_documents : Array(Gemma::UploadedFile) = image.documents
-documents_changed : Bool = image.documents_changed?
-document = Gemma::UploadedFile.new("document.pdf", "cache")
+list_of_documents : Array(Gemma::StoredFile) = image.list_of_documents
+documents_changed : Bool = image.have_documents_changed?
+document = Gemma::StoredFile.new("document.pdf", "temporary")
 image.remove_document(document)
-image.clear_documents
+image.remove_all_documents

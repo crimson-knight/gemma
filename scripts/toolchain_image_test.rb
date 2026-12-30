@@ -22,6 +22,17 @@ class ToolchainImageTest < Minitest::Test
     FileUtils.remove_entry(@root)
   end
 
+  def test_trailing_slashes_preserve_the_directory_digest
+    assert_equal digest, ToolchainImage.content_digest(path("ci/"))
+    assert_equal digest, ToolchainImage.content_digest(path("ci//"))
+  end
+
+  def test_file_in_place_of_context_stops
+    file = path("ci/Dockerfile")
+    error = assert_raises(ToolchainImage::Stop) { ToolchainImage.content_digest(file) }
+    assert_equal "Expected a directory at #{file}.", error.message
+  end
+
   def test_every_kind_of_change_to_ci_changes_the_content_digest
     changes = {
       add: -> { write "ci/extra", "" },
@@ -81,6 +92,18 @@ class ToolchainImageTest < Minitest::Test
     assert_equal PINNED, image(label: digest).use
     assert_equal PINNED, @commands.fetch(1).last
     assert_equal ["docker", "tag", PINNED, "gemma-ci"], @commands.last
+  end
+
+  def test_ci_exports_only_the_verified_digest_to_later_steps
+    pin PINNED
+    env = path("github_env")
+    File.write(env, "EXISTING=true\n")
+    error = assert_raises(ToolchainImage::Stop) { image(label: "0" * 64).use(github_env: env) }
+    assert_includes error.message, "and ci/ is now #{digest}."
+    assert_equal "EXISTING=true\n", File.read(env)
+    image(label: digest).use(github_env: env)
+    assert_equal "EXISTING=true\nGEMMA_CI_IMAGE=#{PINNED}\n", File.read(env)
+    refute @commands.any? { |command| command[1] == "tag" }
   end
 
   def test_use_stops_when_ci_moved_on_from_the_pinned_image

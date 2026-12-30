@@ -7,12 +7,12 @@ require "../src/gemma/grant"
 Grant::Connections << Grant::Adapter::Sqlite.new(name: "primary", url: "sqlite3::memory:")
 
 Gemma.configure do |config|
-  config.storages["cache"] = Gemma::Storage::Memory.new
-  config.storages["store"] = Gemma::Storage::Memory.new
+  config.temporary_storage = Gemma::Storage::Memory.new
+  config.permanent_storage = Gemma::Storage::Memory.new
 end
 
 class AvatarUploader < Gemma::Uploader
-  def generate_location(metadata : Gemma::Metadata) : String
+  def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
     File.join("avatars", super)
   end
 end
@@ -23,9 +23,9 @@ class User < Grant::Base
   column id : Int64, primary: true
   column first_name : String?
 
-  include Gemma::Grant::Attachable
-  has_one_attached :avatar, uploader: AvatarUploader
-  has_many_attached :documents
+  include Gemma::Grant::ModelWithAttachedFiles
+  has_one_attached_file :avatar, uploaded_with: AvatarUploader
+  has_many_attached_files :documents
 end
 
 User.adapter.open do |database|
@@ -39,13 +39,13 @@ user.save!
 
 saved = User.find!(user.id)
 avatar = saved.avatar || raise "Missing avatar"
-raise "Expected a promoted avatar" unless avatar.storage_key == "store" && avatar.id.starts_with?("avatars/")
-document = saved.documents.first
-raise "Unexpected document contents" unless document.open(&.gets_to_end) == "first draft"
+raise "Expected a promoted avatar" unless avatar.storage_name == "permanent" && avatar.storage_location.starts_with?("avatars/")
+document = saved.list_of_documents.first
+raise "Unexpected document contents" unless document.open_for_reading(&.gets_to_end) == "first draft"
 
 # Removing a file changes the model immediately. Storage follows the commit.
 saved.remove_document(document)
 saved.avatar = nil
-raise "Removed a file before save" unless document.exists? && avatar.exists?
+raise "Removed a file before save" unless document.exists_in_storage? && avatar.exists_in_storage?
 saved.save!
-raise "Left a file in storage" if document.exists? || avatar.exists?
+raise "Left a file in storage" if document.exists_in_storage? || avatar.exists_in_storage?

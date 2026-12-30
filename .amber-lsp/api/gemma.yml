@@ -1,21 +1,21 @@
 card_version: 1
 library: gemma
-applies_to: "~> 0.7.0"
+applies_to: "~> 0.8.0"
 docs_entries:
   - src/gemma.cr
   - src/gemma/grant.cr
 notes:
-  - symbol: Gemma::Grant::Attachable.has_one_attached
-    text: "Require gemma/grant and include Gemma::Grant::Attachable in a Grant model. has_one_attached declares a nilable Gemma::UploadedFile <name>_data column (TEXT, Gemma::Grant::AttachmentConverter); do not declare it yourself, then adds a nilable UploadedFile getter, a URL method, and save/destroy hooks."
-  - symbol: Gemma::Grant::Attachable.has_many_attached
-    text: "has_many_attached declares a nilable Array(Gemma::UploadedFile) <name>_data column (TEXT, Gemma::Grant::AttachmentListConverter). It adds an UploadedFile array getter, add/remove/clear helpers, and save/destroy hooks."
-  - symbol: Gemma::Attacher#attach_cached
-    text: "Gemma::Attacher#attach_cached(io) uploads an IO to the cache storage. #attach(io, storage = store_key) returns Gemma::UploadedFile | Nil, and #file is nilable until an upload is attached."
-  - symbol: Gemma::UploadedFile#url
-    text: "Gemma::UploadedFile.new(id, storage_key, metadata) creates the attachment value. #url(**options) returns String, #storage returns Gemma::Storage::Base, and #metadata returns a typed Gemma::Metadata (size, mime_type, width, height, filename, extra); #to_json writes the stored JSON."
-  - symbol: Gemma::Storage::Base#open
-    text: "A storage adapter implements open(id : String, **options) : IO, url(id, **options) : String, exists?(id) : Bool, plus upload, delete, and clean. Gemma::Storage::Memory is a built-in adapter for this interface."
+  - symbol: Gemma::Grant::ModelWithAttachedFiles.has_one_attached_file
+    text: "Require gemma/grant and include Gemma::Grant::ModelWithAttachedFiles in a Grant model. has_one_attached_file declares a nilable Gemma::StoredFile <name>_data column (TEXT, Gemma::Grant::ConvertAttachedFileForDatabaseColumn); do not declare it yourself, then adds a nilable StoredFile getter, a URL method, and save/destroy hooks."
+  - symbol: Gemma::Grant::ModelWithAttachedFiles.has_many_attached_files
+    text: "has_many_attached_files declares a nilable Array(Gemma::StoredFile) <name>_data column (TEXT, Gemma::Grant::ConvertListOfAttachedFilesForDatabaseColumn). It adds a list_of_documents getter, add_document, remove_document and remove_all_documents, and save/destroy hooks."
+  - symbol: Gemma::FileAttachment#attach_temporary_file_from_reference
+    text: "Verifies a client reference. For fresh contents use attach_new_upload(file_contents), then store_permanently_and_delete_replaced_file. Read attached_file or json_for_database_column."
+  - symbol: Gemma::StoredFile#url
+    text: "StoredFile.new(storage_location, storage_name, metadata) creates a value. #url(**options) returns String and #storage_holding_this_file returns Gemma::Storage::Base. FileMetadata exposes size_in_bytes, mime_type, width_in_pixels, height_in_pixels, original_filename and custom_metadata."
+  - symbol: Gemma::Storage::Base#open_file_for_reading
+    text: "Adapters implement write_file, open_file_for_reading, url_of_file_at, does_file_exist_at? and delete_file_at."
   - symbol: Gemma.configure
-    text: "Register named adapters in Gemma.configure through config.storages, a Hash(String, Gemma::Storage::Base). Gemma.upload(io, storage, **options) returns Gemma::UploadedFile."
+    text: "Assign temporary_storage and permanent_storage, and use register_additional_storage_named for additional adapters. Gemma.upload_to_storage_named(storage_name, file_contents, **options) returns Gemma::StoredFile."
   - symbol: Gemma::Storage::S3::Client
-    text: "Gemma::Storage::S3::Client.new(region, aws_access_key, aws_secret_key, endpoint : String? = nil, addressing_style : AddressingStyle? = nil) replaces Awscr::S3::Client; no require \"awscr-s3\". Addressing defaults to :virtual_hosted for AWS and DigitalOcean Spaces, :path for other endpoints. Failures raise Gemma::Storage::S3::ResponseError (status_code, response_body)."
+    text: "Use region_name, access_key_id, secret_access_key and optional endpoint_url and addressing_style. Defaults to :bucket_in_host_name for AWS and DigitalOcean Spaces, :bucket_in_path for other endpoints. Failures raise Gemma::Storage::S3::UnexpectedResponseError."

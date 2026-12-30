@@ -4,44 +4,43 @@ module Gemma
   end
 
   # Raised when a file is not a valid IO.
-  class InvalidFile < Error
-    def initialize(io, missing_methods)
-      super "#{io.inspect} is not a valid IO object (it doesn't respond to #{missing_methods.map { |method_name, _| "##{method_name}" }.join(", ")})"
+  class InvalidFileContentsError < Error
+    def initialize(io : T, list_of_missing_methods : U) forall T, U
+      super "#{io.inspect} is not a valid IO object (it doesn't respond to #{list_of_missing_methods.map { |method_name, _| "##{method_name}" }.join(", ")})"
     end
   end
 
   # Raised by a storage when the file it is asked for does not exist.
-  class FileNotFound < Error
+  class FileNotFoundInStorageError < Error
   end
 
   # Raised by the attacher when an assigned uploaded file is not cached.
-  class NotCached < Error
+  class FileNotInTemporaryStorageError < Error
   end
 
   # Raised when a location (a file id) is malformed or would resolve outside
   # its storage, such as `../../etc/hosts`.
-  class InvalidLocation < Error
+  class InvalidStorageLocationError < Error
   end
 
   # Raised when a storage key has no storage registered in `Gemma.settings`.
-  class StorageNotRegistered < Error
+  class StorageNotConfiguredError < Error
   end
 
-  # Raised by `Gemma::Attacher#file!` when no file is attached.
-  class NoFileAttached < Error
+  # Raised by `Gemma::FileAttachment#attached_file!` when no file is attached.
+  class NoFileAttachedError < Error
   end
 
-  # Raised when an analyzer's external command (`file`, ImageMagick's
-  # `identify`) is not installed.
-  class AnalyzerMissing < Error
+  # Raised when an analyzer cannot run or cannot read the file.
+  class FileAnalysisFailedError < Error
   end
 
-  # Raised when an analyzer ran but could not read the file.
-  class AnalyzerFailed < Error
+  # Raised when the selected external analyzer is not installed.
+  class FileAnalysisCommandNotInstalledError < FileAnalysisFailedError
   end
 
   # Raised while an upload streams, as soon as it passes the uploader's
-  # `max_size`. Nothing is left in storage.
-  class FileTooLarge < Error
+  # `maximum_file_size_in_bytes`. Nothing is left in storage.
+  class FileExceedsMaximumSizeError < Error
   end
 end

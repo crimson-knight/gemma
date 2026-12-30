@@ -8,7 +8,7 @@ SQLite engine included in Grant 0.32.6.
 dependencies:
   gemma:
     github: crimson-knight/gemma
-    commit: fc63bfa2528f16176c9af01a566121771595f7f2
+    commit: <verified full commit for Gemma 0.8.0>
   grant:
     github: crimson-knight/grant
     commit: 2d187a4f2e6a9daa7664a34aa90c6786dc3f46b2 # v0.32.6
@@ -41,8 +41,8 @@ require "gemma"
 require "gemma/grant"
 
 Gemma.configure do |config|
-  config.storages["cache"] = Gemma::Storage::FileSystem.new("uploads", prefix: "cache")
-  config.storages["store"] = Gemma::Storage::FileSystem.new("uploads", prefix: "store")
+  config.temporary_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "temporary")
+  config.permanent_storage = Gemma::Storage::FileSystem.new("uploads", subdirectory: "permanent")
 end
 ```
 
@@ -67,14 +67,14 @@ class User < Grant::Base
   column id : Int64, primary: true
   column first_name : String?
 
-  include Gemma::Grant::Attachable
-  include Gemma::Grant::AttachmentValidators
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
 
-  has_one_attached :avatar
-  has_many_attached :documents
+  has_one_attached_file :avatar
+  has_many_attached_files :documents
 
-  validates_attachment_type_of :avatar, accept: ["image/jpeg", "image/png"]
-  validates_attachment_count_of :documents, maximum: 10
+  validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/jpeg", "image/png"]
+  validates_attached_file_count_of :documents, maximum_number_of_files: 10
 end
 ```
 
@@ -91,13 +91,24 @@ File.open("contract.pdf") { |file| user.add_document(file) }
 user.save!
 
 saved = User.find!(user.id)
-saved.avatar_url
-saved.documents.map(&.url)
+saved.url_of_avatar
+saved.list_of_documents.map(&.url)
 
 saved.avatar = nil
-saved.remove_document(saved.documents.first)
+saved.remove_document(saved.list_of_documents.first)
 saved.save!
 ```
+
+A blank string or a nameless, zero-byte field keeps the file. A nameless part with bytes uploads normally. Use `remove_avatar` to clear it. If a
+concurrent edit changed the same attachment, `save` returns `false` and
+`errors[:avatar]` says “was changed by someone else; reload and try again”.
+Reload discards the draft. Use `clone` for an independent draft of this row
+and `dup` for a new row with its own files.
+
+At app start and daily, call `Gemma.delete_temporary_files_older_than(2.days)` on
+temporary Memory or FileSystem storage. Choose an age longer than a form
+can stay open. S3 serves only recognized PNG, JPEG, GIF and WebP inline.
+All other files download as `application/octet-stream`.
 
 To run the same workflow from the Gemma checkout, use
 `crystal-alpha run examples/grant_usage.cr`. It creates its own in-memory
