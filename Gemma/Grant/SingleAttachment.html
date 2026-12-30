@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="generator" content="Crystal Docs 1.22.3">
+<meta name="crystal_docs.project_version" content="master">
+<meta name="crystal_docs.project_name" content="gemma">
+
+
+
+<link href="../../css/style.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript" src="../../js/doc.js"></script>
+
+  <meta name="repository-name" content="gemma">
+  <title>Gemma::Grant::SingleAttachment - gemma master</title>
+  <script type="text/javascript">
+    CrystalDocs.base_path = "../../";
+  </script>
+</head>
+<body>
+
+<svg class="hidden">
+  <symbol id="octicon-link" viewBox="0 0 16 16">
+    <path fill="currentColor" fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path>
+  </symbol>
+</svg>
+<input type="checkbox" id="sidebar-btn">
+<label for="sidebar-btn" id="sidebar-btn-label">
+  <svg class="open" xmlns="http://www.w3.org/2000/svg" height="2em" width="2em" viewBox="0 0 512 512"><title>Open Sidebar</title><path fill="currentColor" d="M80 96v64h352V96H80zm0 112v64h352v-64H80zm0 112v64h352v-64H80z"></path></svg>
+  <svg class="close" xmlns="http://www.w3.org/2000/svg" width="2em" height="2em" viewBox="0 0 512 512"><title>Close Sidebar</title><path fill="currentColor" d="m118.6 73.4-45.2 45.2L210.7 256 73.4 393.4l45.2 45.2L256 301.3l137.4 137.3 45.2-45.2L301.3 256l137.3-137.4-45.2-45.2L256 210.7Z"></path></svg>
+</label>
+<div class="sidebar">
+  <div class="sidebar-header">
+    <div class="search-box">
+      <input type="search" class="search-input" placeholder="Search..." spellcheck="false" aria-label="Search">
+    </div>
+
+    <div class="project-summary">
+      <h1 class="project-name">
+        <a href="../../index.html">
+          gemma
+        </a>
+      </h1>
+
+      <span class="project-version">
+        master
+      </span>
+    </div>
+  </div>
+
+  <div class="search-results hidden">
+    <ul class="search-list"></ul>
+  </div>
+
+  <div class="types-list">
+    <ul>
+  
+  <li class="parent open current" data-id="gemma/Gemma" data-name="gemma">
+      <a href="../../Gemma.html">Gemma</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerFailed" data-name="gemma::analyzerfailed">
+      <a href="../../Gemma/AnalyzerFailed.html">AnalyzerFailed</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerMissing" data-name="gemma::analyzermissing">
+      <a href="../../Gemma/AnalyzerMissing.html">AnalyzerMissing</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Analyzers" data-name="gemma::analyzers">
+      <a href="../../Gemma/Analyzers.html">Analyzers</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/ImageDimensions" data-name="gemma::analyzers::imagedimensions">
+      <a href="../../Gemma/Analyzers/ImageDimensions.html">ImageDimensions</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/MagicBytes" data-name="gemma::analyzers::magicbytes">
+      <a href="../../Gemma/Analyzers/MagicBytes.html">MagicBytes</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Attacher" data-name="gemma::attacher">
+      <a href="../../Gemma/Attacher.html">Attacher</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/ClassMethods" data-name="gemma::attacher::classmethods">
+      <a href="../../Gemma/Attacher/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/InstanceMethods" data-name="gemma::attacher::instancemethods">
+      <a href="../../Gemma/Attacher/InstanceMethods.html">InstanceMethods</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/CachedFileReference" data-name="gemma::cachedfilereference">
+      <a href="../../Gemma/CachedFileReference.html">CachedFileReference</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/CachedFileReference/ClientMetadata" data-name="gemma::cachedfilereference::clientmetadata">
+      <a href="../../Gemma/CachedFileReference/ClientMetadata.html">ClientMetadata</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/ContentDisposition" data-name="gemma::contentdisposition">
+      <a href="../../Gemma/ContentDisposition.html">ContentDisposition</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/ContentDisposition/Disposition" data-name="gemma::contentdisposition::disposition">
+      <a href="../../Gemma/ContentDisposition/Disposition.html">Disposition</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Error" data-name="gemma::error">
+      <a href="../../Gemma/Error.html">Error</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Filename" data-name="gemma::filename">
+      <a href="../../Gemma/Filename.html">Filename</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileNotFound" data-name="gemma::filenotfound">
+      <a href="../../Gemma/FileNotFound.html">FileNotFound</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileTooLarge" data-name="gemma::filetoolarge">
+      <a href="../../Gemma/FileTooLarge.html">FileTooLarge</a>
+      
+    </li>
+  
+  <li class="parent open current" data-id="gemma/Gemma/Grant" data-name="gemma::grant">
+      <a href="../../Gemma/Grant.html">Grant</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/Attachable" data-name="gemma::grant::attachable">
+      <a href="../../Gemma/Grant/Attachable.html">Attachable</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentConverter" data-name="gemma::grant::attachmentconverter">
+      <a href="../../Gemma/Grant/AttachmentConverter.html">AttachmentConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentList" data-name="gemma::grant::attachmentlist">
+      <a href="../../Gemma/Grant/AttachmentList.html">AttachmentList</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentListConverter" data-name="gemma::grant::attachmentlistconverter">
+      <a href="../../Gemma/Grant/AttachmentListConverter.html">AttachmentListConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentState" data-name="gemma::grant::attachmentstate(t)">
+      <a href="../../Gemma/Grant/AttachmentState.html">AttachmentState</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentValidators" data-name="gemma::grant::attachmentvalidators">
+      <a href="../../Gemma/Grant/AttachmentValidators.html">AttachmentValidators</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/SaveEntry" data-name="gemma::grant::saveentry(t)">
+      <a href="../../Gemma/Grant/SaveEntry.html">SaveEntry</a>
+      
+    </li>
+  
+  <li class=" current" data-id="gemma/Gemma/Grant/SingleAttachment" data-name="gemma::grant::singleattachment">
+      <a href="../../Gemma/Grant/SingleAttachment.html">SingleAttachment</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidFile" data-name="gemma::invalidfile">
+      <a href="../../Gemma/InvalidFile.html">InvalidFile</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidLocation" data-name="gemma::invalidlocation">
+      <a href="../../Gemma/InvalidLocation.html">InvalidLocation</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Metadata" data-name="gemma::metadata">
+      <a href="../../Gemma/Metadata.html">Metadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NoFileAttached" data-name="gemma::nofileattached">
+      <a href="../../Gemma/NoFileAttached.html">NoFileAttached</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NotCached" data-name="gemma::notcached">
+      <a href="../../Gemma/NotCached.html">NotCached</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins" data-name="gemma::plugins">
+      <a href="../../Gemma/Plugins.html">Plugins</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/AddMetadata" data-name="gemma::plugins::addmetadata">
+      <a href="../../Gemma/Plugins/AddMetadata.html">AddMetadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/Column" data-name="gemma::plugins::column">
+      <a href="../../Gemma/Plugins/Column.html">Column</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/DetermineMimeType" data-name="gemma::plugins::determinemimetype">
+      <a href="../../Gemma/Plugins/DetermineMimeType.html">DetermineMimeType</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/ClassMethods" data-name="gemma::plugins::determinemimetype::classmethods">
+      <a href="../../Gemma/Plugins/DetermineMimeType/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer" data-name="gemma::plugins::determinemimetype::mimetypeanalyzer">
+      <a href="../../Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer.html">MimeTypeAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/Tools" data-name="gemma::plugins::determinemimetype::tools">
+      <a href="../../Gemma/Plugins/DetermineMimeType/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/StoreDimensions" data-name="gemma::plugins::storedimensions">
+      <a href="../../Gemma/Plugins/StoreDimensions.html">StoreDimensions</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/ClassMethods" data-name="gemma::plugins::storedimensions::classmethods">
+      <a href="../../Gemma/Plugins/StoreDimensions/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/DimensionsAnalyzer" data-name="gemma::plugins::storedimensions::dimensionsanalyzer">
+      <a href="../../Gemma/Plugins/StoreDimensions/DimensionsAnalyzer.html">DimensionsAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/IdentifyAnalyzer" data-name="gemma::plugins::storedimensions::identifyanalyzer">
+      <a href="../../Gemma/Plugins/StoreDimensions/IdentifyAnalyzer.html">IdentifyAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/Tools" data-name="gemma::plugins::storedimensions::tools">
+      <a href="../../Gemma/Plugins/StoreDimensions/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/ReplayIO" data-name="gemma::replayio">
+      <a href="../../Gemma/ReplayIO.html">ReplayIO</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Settings" data-name="gemma::settings">
+      <a href="../../Gemma/Settings.html">Settings</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/SizeLimitedIO" data-name="gemma::sizelimitedio">
+      <a href="../../Gemma/SizeLimitedIO.html">SizeLimitedIO</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage" data-name="gemma::storage">
+      <a href="../../Gemma/Storage.html">Storage</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Base" data-name="gemma::storage::base">
+      <a href="../../Gemma/Storage/Base.html">Base</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/FileSystem" data-name="gemma::storage::filesystem">
+      <a href="../../Gemma/Storage/FileSystem.html">FileSystem</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Memory" data-name="gemma::storage::memory">
+      <a href="../../Gemma/Storage/Memory.html">Memory</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage/S3" data-name="gemma::storage::s3">
+      <a href="../../Gemma/Storage/S3.html">S3</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/AddressingStyle" data-name="gemma::storage::s3::addressingstyle">
+      <a href="../../Gemma/Storage/S3/AddressingStyle.html">AddressingStyle</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/Client" data-name="gemma::storage::s3::client">
+      <a href="../../Gemma/Storage/S3/Client.html">Client</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/ResponseError" data-name="gemma::storage::s3::responseerror">
+      <a href="../../Gemma/Storage/S3/ResponseError.html">ResponseError</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage/S3/SignatureV4" data-name="gemma::storage::s3::signaturev4">
+      <a href="../../Gemma/Storage/S3/SignatureV4.html">SignatureV4</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/SignatureV4/Signature" data-name="gemma::storage::s3::signaturev4::signature">
+      <a href="../../Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/StorageNotRegistered" data-name="gemma::storagenotregistered">
+      <a href="../../Gemma/StorageNotRegistered.html">StorageNotRegistered</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/UploadedFile" data-name="gemma::uploadedfile">
+      <a href="../../Gemma/UploadedFile.html">UploadedFile</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Uploader" data-name="gemma::uploader">
+      <a href="../../Gemma/Uploader.html">Uploader</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Uploader/Attacher" data-name="gemma::uploader::attacher">
+      <a href="../../Gemma/Uploader/Attacher.html">Attacher</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+  </div>
+</div>
+
+
+<div class="main-content">
+<h1 class="type-name">
+
+  <span class="kind">
+    class
+  </span> Gemma::<wbr>Grant::<wbr>SingleAttachment
+
+</h1>
+
+
+  <ul class="superclass-hierarchy"><li class="superclass"><a href="../../Gemma/Grant/SingleAttachment.html">Gemma::Grant::SingleAttachment</a></li><li class="superclass"><a href="../../Gemma/Grant/AttachmentState.html">Gemma::Grant::AttachmentState</a>(<a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a>?)</li><li class="superclass">Reference</li><li class="superclass">Object</li></ul>
+
+
+
+
+  <h2>
+    <a id="overview" class="anchor" href="#overview">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Overview
+  </h2>
+
+  <p>One <code>has_one_attached</code> attachment of one record.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <h2>
+    <a id="defined-in" class="anchor" href="#defined-in">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Defined in:
+  </h2>
+  
+    
+      <a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L171" target="_blank">
+        gemma/grant/attachment_state.cr
+      </a>
+    
+    <br/>
+  
+
+
+
+
+
+  
+  <h2>
+    <a id="constructors" class="anchor" href="#constructors">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Constructors
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#new%28attacher%3AGemma%3A%3AAttacher%2Ccommitted%3AGemma%3A%3AUploadedFile%7CNil%29-class-method" class="signature"><strong>.new</strong>(attacher : Gemma::Attacher, committed : Gemma::UploadedFile | Nil)</a>
+        
+      </li>
+    
+  </ul>
+
+
+  
+
+  
+
+  
+  <h2>
+    <a id="instance-method-summary" class="anchor" href="#instance-method-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Summary
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#assign%28io%3AIO%29%3ANil-instance-method" class="signature"><strong>#assign</strong>(io : IO) : Nil</a>
+        
+          <div class="summary"><p>Caches an upload: an <code>IO</code>, or a multipart part such as <code>Amber::Router::File</code>.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#assign%28reference%3AGemma%3A%3ACachedFileReference%29%3ANil-instance-method" class="signature"><strong>#assign</strong>(reference : Gemma::CachedFileReference) : Nil</a>
+        
+          <div class="summary"><p>Attaches the cached file a client's reference names, after the attacher has checked it.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#assign%28value%3ANil%29%3ANil-instance-method" class="signature"><strong>#assign</strong>(value : Nil) : Nil</a>
+        
+          <div class="summary"><p>Removes the attachment; the stored file is deleted after commit.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#assign%28part%29%3ANil-instance-method" class="signature"><strong>#assign</strong>(part) : Nil</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#attacher%3AGemma%3A%3AAttacher-instance-method" class="signature"><strong>#attacher</strong> : Gemma::Attacher</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#cached%3F%28file%3AGemma%3A%3AUploadedFile%29%3ABool-instance-method" class="signature"><strong>#cached?</strong>(file : Gemma::UploadedFile) : Bool</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#cached_attachers%3AArray%28Gemma%3A%3AAttacher%29-instance-method" class="signature"><strong>#cached_attachers</strong> : Array(Gemma::Attacher)</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#current_value%3AGemma%3A%3AUploadedFile%7CNil-instance-method" class="signature"><strong>#current_value</strong> : Gemma::UploadedFile | Nil</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#file%3AGemma%3A%3AUploadedFile%7CNil-instance-method" class="signature"><strong>#file</strong> : Gemma::UploadedFile | Nil</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#files_of%28value%3AGemma%3A%3AUploadedFile%7CNil%29%3AArray%28Gemma%3A%3AUploadedFile%29-instance-method" class="signature"><strong>#files_of</strong>(value : Gemma::UploadedFile | Nil) : Array(Gemma::UploadedFile)</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#snapshot%28value%3AGemma%3A%3AUploadedFile%7CNil%29%3AGemma%3A%3AUploadedFile%7CNil-instance-method" class="signature"><strong>#snapshot</strong>(value : Gemma::UploadedFile | Nil) : Gemma::UploadedFile | Nil</a>
+        
+          <div class="summary"><p>A JSON round trip, so not even the metadata hashes are shared.</p></div>
+        
+      </li>
+    
+  </ul>
+
+
+
+  <div class="methods-inherited">
+    
+      
+
+  <h3>Instance methods inherited from class <code><a href="../../Gemma/Grant/AttachmentState.html">Gemma::Grant::AttachmentState</a>(<a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a>?)</code></h3>
+  
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#cached%3F%28file%3AGemma%3A%3AUploadedFile%29%3ABool-instance-method" class="tooltip">
+      <span>cached?(file : Gemma::UploadedFile) : Bool</span>
+    cached?</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#cached_attachers%3AArray%28Gemma%3A%3AAttacher%29-instance-method" class="tooltip">
+      <span>cached_attachers : Array(Gemma::Attacher)</span>
+    cached_attachers</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#changed%3F%3ABool-instance-method" class="tooltip">
+      <span>changed? : Bool</span>
+    changed?</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#commit_destroy%3ANil-instance-method" class="tooltip">
+      <span>commit_destroy : Nil</span>
+    commit_destroy</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#commit_save%3ANil-instance-method" class="tooltip">
+      <span>commit_save : Nil</span>
+    commit_save</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#committed%3AT%3F-instance-method" class="tooltip">
+      <span>committed : T?</span>
+    committed</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#current_value%3AT%3F-instance-method" class="tooltip">
+      <span>current_value : T?</span>
+    current_value</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#expected_column%3AT%3F-instance-method" class="tooltip">
+      <span>expected_column : T?</span>
+    expected_column</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#files_of%28value%3AT%3F%29%3AArray%28Gemma%3A%3AUploadedFile%29-instance-method" class="tooltip">
+      <span>files_of(value : T?) : Array(Gemma::UploadedFile)</span>
+    files_of</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#prepare_save%28column_before%3AT%3F%29%3ASaveEntry%28T%3F%29-instance-method" class="tooltip">
+      <span>prepare_save(column_before : T?) : SaveEntry(T?)</span>
+    prepare_save</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#snapshot%28value%3AT%3F%29%3AT%3F-instance-method" class="tooltip">
+      <span>snapshot(value : T?) : T?</span>
+    snapshot</a>, 
+    
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#undo%28entry%3ASaveEntry%28T%3F%29%29%3AT%3F-instance-method" class="tooltip">
+      <span>undo(entry : SaveEntry(T?)) : T?</span>
+    undo</a>
+    
+  
+
+
+      
+
+  <h3>Constructor methods inherited from class <code><a href="../../Gemma/Grant/AttachmentState.html">Gemma::Grant::AttachmentState</a>(<a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a>?)</code></h3>
+  
+  
+    <a href="../../Gemma/Grant/AttachmentState.html#new%28committed%3AT%3F%29-class-method" class="tooltip">
+      <span>new(committed : T?)</span>
+    new</a>
+    
+  
+
+
+      
+
+
+      
+
+
+    
+      
+
+
+      
+
+
+      
+
+
+      
+
+
+    
+      
+
+
+      
+
+
+      
+
+
+      
+
+
+    
+  </div>
+
+  
+  <h2>
+    <a id="constructor-detail" class="anchor" href="#constructor-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Constructor Detail
+  </h2>
+  
+    <div class="entry-detail" id="new(attacher:Gemma::Attacher,committed:Gemma::UploadedFile|Nil)-class-method">
+      <div class="signature">
+        
+        def self.<strong>new</strong>(attacher : <a href="../../Gemma/Attacher.html">Gemma::Attacher</a>, committed : <a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a> | Nil)
+
+        <a class="method-permalink" href="#new%28attacher%3AGemma%3A%3AAttacher%2Ccommitted%3AGemma%3A%3AUploadedFile%7CNil%29-class-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L174" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+  
+
+  
+
+  
+  <h2>
+    <a id="instance-method-detail" class="anchor" href="#instance-method-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Detail
+  </h2>
+  
+    <div class="entry-detail" id="assign(io:IO):Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>assign</strong>(io : IO) : Nil
+
+        <a class="method-permalink" href="#assign%28io%3AIO%29%3ANil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Caches an upload: an <code>IO</code>, or a multipart part such as
+<code>Amber::Router::File</code>.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L185" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="assign(reference:Gemma::CachedFileReference):Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>assign</strong>(reference : <a href="../../Gemma/CachedFileReference.html">Gemma::CachedFileReference</a>) : Nil
+
+        <a class="method-permalink" href="#assign%28reference%3AGemma%3A%3ACachedFileReference%29%3ANil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Attaches the cached file a client's reference names, after the
+attacher has checked it.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L192" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="assign(value:Nil):Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>assign</strong>(value : Nil) : Nil
+
+        <a class="method-permalink" href="#assign%28value%3ANil%29%3ANil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Removes the attachment; the stored file is deleted after commit.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L198" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="assign(part):Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>assign</strong>(part) : Nil
+
+        <a class="method-permalink" href="#assign%28part%29%3ANil-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L203" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="attacher:Gemma::Attacher-instance-method">
+      <div class="signature">
+        
+        def <strong>attacher</strong> : <a href="../../Gemma/Attacher.html">Gemma::Attacher</a>
+
+        <a class="method-permalink" href="#attacher%3AGemma%3A%3AAttacher-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L172" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="cached?(file:Gemma::UploadedFile):Bool-instance-method">
+      <div class="signature">
+        
+        def <strong>cached?</strong>(file : <a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a>) : Bool
+
+        <a class="method-permalink" href="#cached%3F%28file%3AGemma%3A%3AUploadedFile%29%3ABool-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L225" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="cached_attachers:Array(Gemma::Attacher)-instance-method">
+      <div class="signature">
+        
+        def <strong>cached_attachers</strong> : Array(<a href="../../Gemma/Attacher.html">Gemma::Attacher</a>)
+
+        <a class="method-permalink" href="#cached_attachers%3AArray%28Gemma%3A%3AAttacher%29-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L212" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="current_value:Gemma::UploadedFile|Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>current_value</strong> : <a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a> | Nil
+
+        <a class="method-permalink" href="#current_value%3AGemma%3A%3AUploadedFile%7CNil-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L208" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="file:Gemma::UploadedFile|Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>file</strong> : <a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a> | Nil
+
+        <a class="method-permalink" href="#file%3AGemma%3A%3AUploadedFile%7CNil-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L179" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="files_of(value:Gemma::UploadedFile|Nil):Array(Gemma::UploadedFile)-instance-method">
+      <div class="signature">
+        
+        def <strong>files_of</strong>(value : <a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a> | Nil) : Array(<a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a>)
+
+        <a class="method-permalink" href="#files_of%28value%3AGemma%3A%3AUploadedFile%7CNil%29%3AArray%28Gemma%3A%3AUploadedFile%29-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L216" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="snapshot(value:Gemma::UploadedFile|Nil):Gemma::UploadedFile|Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>snapshot</strong>(value : <a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a> | Nil) : <a href="../../Gemma/UploadedFile.html">Gemma::UploadedFile</a> | Nil
+
+        <a class="method-permalink" href="#snapshot%28value%3AGemma%3A%3AUploadedFile%7CNil%29%3AGemma%3A%3AUploadedFile%7CNil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>A JSON round trip, so not even the metadata hashes are shared.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/grant/attachment_state.cr#L221" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="generator" content="Crystal Docs 1.22.3">
+<meta name="crystal_docs.project_version" content="master">
+<meta name="crystal_docs.project_name" content="gemma">
+
+
+
+<link href="css/style.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript" src="js/doc.js"></script>
+
+  <meta name="repository-name" content="gemma">
+  <title>gemma master</title>
+  <script type="text/javascript">
+  CrystalDocs.base_path = "";
+  </script>
+</head>
+<body>
+
+<svg class="hidden">
+  <symbol id="octicon-link" viewBox="0 0 16 16">
+    <path fill="currentColor" fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path>
+  </symbol>
+</svg>
+<input type="checkbox" id="sidebar-btn">
+<label for="sidebar-btn" id="sidebar-btn-label">
+  <svg class="open" xmlns="http://www.w3.org/2000/svg" height="2em" width="2em" viewBox="0 0 512 512"><title>Open Sidebar</title><path fill="currentColor" d="M80 96v64h352V96H80zm0 112v64h352v-64H80zm0 112v64h352v-64H80z"></path></svg>
+  <svg class="close" xmlns="http://www.w3.org/2000/svg" width="2em" height="2em" viewBox="0 0 512 512"><title>Close Sidebar</title><path fill="currentColor" d="m118.6 73.4-45.2 45.2L210.7 256 73.4 393.4l45.2 45.2L256 301.3l137.4 137.3 45.2-45.2L301.3 256l137.3-137.4-45.2-45.2L256 210.7Z"></path></svg>
+</label>
+<div class="sidebar">
+  <div class="sidebar-header">
+    <div class="search-box">
+      <input type="search" class="search-input" placeholder="Search..." spellcheck="false" aria-label="Search">
+    </div>
+
+    <div class="project-summary">
+      <h1 class="project-name">
+        <a href="index.html">
+          gemma
+        </a>
+      </h1>
+
+      <span class="project-version">
+        master
+      </span>
+    </div>
+  </div>
+
+  <div class="search-results hidden">
+    <ul class="search-list"></ul>
+  </div>
+
+  <div class="types-list">
+    <ul>
+  
+  <li class="parent " data-id="gemma/Gemma" data-name="gemma">
+      <a href="Gemma.html">Gemma</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerFailed" data-name="gemma::analyzerfailed">
+      <a href="Gemma/AnalyzerFailed.html">AnalyzerFailed</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerMissing" data-name="gemma::analyzermissing">
+      <a href="Gemma/AnalyzerMissing.html">AnalyzerMissing</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Analyzers" data-name="gemma::analyzers">
+      <a href="Gemma/Analyzers.html">Analyzers</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/ImageDimensions" data-name="gemma::analyzers::imagedimensions">
+      <a href="Gemma/Analyzers/ImageDimensions.html">ImageDimensions</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/MagicBytes" data-name="gemma::analyzers::magicbytes">
+      <a href="Gemma/Analyzers/MagicBytes.html">MagicBytes</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Attacher" data-name="gemma::attacher">
+      <a href="Gemma/Attacher.html">Attacher</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/ClassMethods" data-name="gemma::attacher::classmethods">
+      <a href="Gemma/Attacher/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/InstanceMethods" data-name="gemma::attacher::instancemethods">
+      <a href="Gemma/Attacher/InstanceMethods.html">InstanceMethods</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/CachedFileReference" data-name="gemma::cachedfilereference">
+      <a href="Gemma/CachedFileReference.html">CachedFileReference</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/CachedFileReference/ClientMetadata" data-name="gemma::cachedfilereference::clientmetadata">
+      <a href="Gemma/CachedFileReference/ClientMetadata.html">ClientMetadata</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/ContentDisposition" data-name="gemma::contentdisposition">
+      <a href="Gemma/ContentDisposition.html">ContentDisposition</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/ContentDisposition/Disposition" data-name="gemma::contentdisposition::disposition">
+      <a href="Gemma/ContentDisposition/Disposition.html">Disposition</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Error" data-name="gemma::error">
+      <a href="Gemma/Error.html">Error</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Filename" data-name="gemma::filename">
+      <a href="Gemma/Filename.html">Filename</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileNotFound" data-name="gemma::filenotfound">
+      <a href="Gemma/FileNotFound.html">FileNotFound</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileTooLarge" data-name="gemma::filetoolarge">
+      <a href="Gemma/FileTooLarge.html">FileTooLarge</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Grant" data-name="gemma::grant">
+      <a href="Gemma/Grant.html">Grant</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/Attachable" data-name="gemma::grant::attachable">
+      <a href="Gemma/Grant/Attachable.html">Attachable</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentConverter" data-name="gemma::grant::attachmentconverter">
+      <a href="Gemma/Grant/AttachmentConverter.html">AttachmentConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentList" data-name="gemma::grant::attachmentlist">
+      <a href="Gemma/Grant/AttachmentList.html">AttachmentList</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentListConverter" data-name="gemma::grant::attachmentlistconverter">
+      <a href="Gemma/Grant/AttachmentListConverter.html">AttachmentListConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentState" data-name="gemma::grant::attachmentstate(t)">
+      <a href="Gemma/Grant/AttachmentState.html">AttachmentState</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentValidators" data-name="gemma::grant::attachmentvalidators">
+      <a href="Gemma/Grant/AttachmentValidators.html">AttachmentValidators</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/SaveEntry" data-name="gemma::grant::saveentry(t)">
+      <a href="Gemma/Grant/SaveEntry.html">SaveEntry</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/SingleAttachment" data-name="gemma::grant::singleattachment">
+      <a href="Gemma/Grant/SingleAttachment.html">SingleAttachment</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidFile" data-name="gemma::invalidfile">
+      <a href="Gemma/InvalidFile.html">InvalidFile</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidLocation" data-name="gemma::invalidlocation">
+      <a href="Gemma/InvalidLocation.html">InvalidLocation</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Metadata" data-name="gemma::metadata">
+      <a href="Gemma/Metadata.html">Metadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NoFileAttached" data-name="gemma::nofileattached">
+      <a href="Gemma/NoFileAttached.html">NoFileAttached</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NotCached" data-name="gemma::notcached">
+      <a href="Gemma/NotCached.html">NotCached</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins" data-name="gemma::plugins">
+      <a href="Gemma/Plugins.html">Plugins</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/AddMetadata" data-name="gemma::plugins::addmetadata">
+      <a href="Gemma/Plugins/AddMetadata.html">AddMetadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/Column" data-name="gemma::plugins::column">
+      <a href="Gemma/Plugins/Column.html">Column</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/DetermineMimeType" data-name="gemma::plugins::determinemimetype">
+      <a href="Gemma/Plugins/DetermineMimeType.html">DetermineMimeType</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/ClassMethods" data-name="gemma::plugins::determinemimetype::classmethods">
+      <a href="Gemma/Plugins/DetermineMimeType/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer" data-name="gemma::plugins::determinemimetype::mimetypeanalyzer">
+      <a href="Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer.html">MimeTypeAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/Tools" data-name="gemma::plugins::determinemimetype::tools">
+      <a href="Gemma/Plugins/DetermineMimeType/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/StoreDimensions" data-name="gemma::plugins::storedimensions">
+      <a href="Gemma/Plugins/StoreDimensions.html">StoreDimensions</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/ClassMethods" data-name="gemma::plugins::storedimensions::classmethods">
+      <a href="Gemma/Plugins/StoreDimensions/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/DimensionsAnalyzer" data-name="gemma::plugins::storedimensions::dimensionsanalyzer">
+      <a href="Gemma/Plugins/StoreDimensions/DimensionsAnalyzer.html">DimensionsAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/IdentifyAnalyzer" data-name="gemma::plugins::storedimensions::identifyanalyzer">
+      <a href="Gemma/Plugins/StoreDimensions/IdentifyAnalyzer.html">IdentifyAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/Tools" data-name="gemma::plugins::storedimensions::tools">
+      <a href="Gemma/Plugins/StoreDimensions/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/ReplayIO" data-name="gemma::replayio">
+      <a href="Gemma/ReplayIO.html">ReplayIO</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Settings" data-name="gemma::settings">
+      <a href="Gemma/Settings.html">Settings</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/SizeLimitedIO" data-name="gemma::sizelimitedio">
+      <a href="Gemma/SizeLimitedIO.html">SizeLimitedIO</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage" data-name="gemma::storage">
+      <a href="Gemma/Storage.html">Storage</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Base" data-name="gemma::storage::base">
+      <a href="Gemma/Storage/Base.html">Base</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/FileSystem" data-name="gemma::storage::filesystem">
+      <a href="Gemma/Storage/FileSystem.html">FileSystem</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Memory" data-name="gemma::storage::memory">
+      <a href="Gemma/Storage/Memory.html">Memory</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage/S3" data-name="gemma::storage::s3">
+      <a href="Gemma/Storage/S3.html">S3</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/AddressingStyle" data-name="gemma::storage::s3::addressingstyle">
+      <a href="Gemma/Storage/S3/AddressingStyle.html">AddressingStyle</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/Client" data-name="gemma::storage::s3::client">
+      <a href="Gemma/Storage/S3/Client.html">Client</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/ResponseError" data-name="gemma::storage::s3::responseerror">
+      <a href="Gemma/Storage/S3/ResponseError.html">ResponseError</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage/S3/SignatureV4" data-name="gemma::storage::s3::signaturev4">
+      <a href="Gemma/Storage/S3/SignatureV4.html">SignatureV4</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/SignatureV4/Signature" data-name="gemma::storage::s3::signaturev4::signature">
+      <a href="Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/StorageNotRegistered" data-name="gemma::storagenotregistered">
+      <a href="Gemma/StorageNotRegistered.html">StorageNotRegistered</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/UploadedFile" data-name="gemma::uploadedfile">
+      <a href="Gemma/UploadedFile.html">UploadedFile</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Uploader" data-name="gemma::uploader">
+      <a href="Gemma/Uploader.html">Uploader</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Uploader/Attacher" data-name="gemma::uploader::attacher">
+      <a href="Gemma/Uploader/Attacher.html">Attacher</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+  </div>
+</div>
+
+
+<div class="main-content">
+<h1><a id="gemma" class="anchor" href="#gemma">  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Gemma</h1>
+<p><a href="https://github.com/crimson-knight/gemma/releases/"><img src="https://img.shields.io/github/release/crimson-knight/gemma.svg" alt="GitHub release" /></a>
+<a href="https://github.com/crimson-knight/gemma/blob/master/LICENSE"><img src="https://img.shields.io/github/license/crimson-knight/gemma" alt="GitHub license" /></a></p>
+<p>Gemma is a toolkit for file attachments in Crystal applications. Heavily inspired by <a href="https://shrinerb.com">Shrine for Ruby</a>.</p>
+<p>This is a fork from <a href="https://github.com/jetrockets/shrine.cr">JetRockets</a></p>
+<h2><a id="installation" class="anchor" href="#installation">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Installation</h2>
+<ol>
+<li>
+<p>Add the dependency to your <code>shard.yml</code>:</p>
+<pre><code class="language-yaml">dependencies:
+  gemma:
+    github: crimson-knight/gemma
+    commit: fc63bfa2528f16176c9af01a566121771595f7f2</code></pre>
+</li>
+<li>
+<p>Run <code>minecart install</code>, review and commit <code>shard.lock</code>, then use
+<code>minecart install --frozen</code> in CI. Gemma has zero runtime dependencies.</p>
+</li>
+</ol>
+<p>This release requires Crystal 1.22.3 or later in the 1.x series
+(<code>&gt;= 1.22.3, &lt; 2.0.0</code>). Earlier releases accepted Crystal 1.21.0 and later
+(<code>&gt;= 1.21.0, &lt; 2.0.0</code>). The test suite uses Crystal Alpha 1.22.3.</p>
+<h2><a id="usage" class="anchor" href="#usage">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Usage</h2>
+<pre><code class="language-crystal"><span class="k">require</span> <span class="s">&quot;gemma&quot;</span></code></pre>
+<p>Configure the storages once at boot (in an Amber app,
+<code>config/initializers/gemma.cr</code>):</p>
+<pre><code class="language-crystal"><span class="t">Gemma</span>.configure <span class="k">do</span> <span class="o">|</span>config<span class="o">|</span>
+  config.storages[<span class="s">&quot;cache&quot;</span>] <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">FileSystem</span>.new(<span class="s">&quot;uploads&quot;</span>, prefix: <span class="s">&quot;cache&quot;</span>)
+  config.storages[<span class="s">&quot;store&quot;</span>] <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">FileSystem</span>.new(<span class="s">&quot;uploads&quot;</span>, prefix: <span class="s">&quot;store&quot;</span>)
+<span class="k">end</span></code></pre>
+<p>Then upload any <code>IO</code> (a file, a request body, a socket) to a storage by
+name. Gemma streams it once, counts its size and reads its MIME type from
+the bytes:</p>
+<pre><code class="language-crystal">uploaded_file <span class="o">=</span> <span class="t">Gemma</span>.upload(file, <span class="s">&quot;store&quot;</span>)
+uploaded_file.size      <span class="c"># =&gt; 753</span>
+uploaded_file.mime_type <span class="c"># =&gt; &quot;image/png&quot;</span>
+uploaded_file.url       <span class="c"># =&gt; &quot;/uploads/store/0f1e...a9.png&quot;</span></code></pre>
+<p>The client's filename and custom fields can be passed; Gemma sanitizes the
+filename and ignores attempts to set <code>size</code>, <code>mime_type</code>, <code>width</code> or
+<code>height</code>, which come from the file (unless an uploader opts in to the
+client's claim for unrecognized bytes; see Determine MIME Type):</p>
+<pre><code class="language-crystal"><span class="t">Gemma</span>.upload(file, <span class="s">&quot;store&quot;</span>, filename: <span class="s">&quot;photo.png&quot;</span>, metadata: {<span class="s">&quot;album&quot;</span> <span class="o">=&gt;</span> <span class="s">&quot;trips&quot;</span>})</code></pre>
+<p>In an Amber controller, pass the multipart part itself so the client's
+filename and <code>Content-Type</code> come along:</p>
+<pre><code class="language-crystal"><span class="t">Gemma</span>.upload(params.files[<span class="s">&quot;avatar&quot;</span>], <span class="s">&quot;cache&quot;</span>)</code></pre>
+<p>A stored file is a value. Open it, download it to a tempfile, or store its
+JSON (<code>{&quot;id&quot;: ..., &quot;storage_key&quot;: ..., &quot;metadata&quot;: {...}}</code>) in a text column:</p>
+<pre><code class="language-crystal">uploaded_file.open(<span class="o">&amp;</span>.gets_to_end)
+uploaded_file.download { <span class="o">|</span>tempfile<span class="o">|</span> tempfile.path }
+
+json <span class="o">=</span> uploaded_file.to_json
+same_file <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">UploadedFile</span>.from_json(json)</code></pre>
+<h3><a id="custom-uploaders" class="anchor" href="#custom-uploaders">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Custom uploaders</h3>
+<p>Subclass <code><a href="Gemma/Uploader.html">Gemma::Uploader</a></code> and override its methods. This one limits the
+size of uploads and stores them under a directory:</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">AvatarUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">def</span> <span class="m">max_size</span> : <span class="t">Int64</span>?
+    <span class="n">5_000_000_i64</span>
+  <span class="k">end</span>
+
+  <span class="k">def</span> <span class="m">generate_location</span>(metadata : <span class="t">Gemma</span><span class="t">::</span><span class="t">Metadata</span>) : <span class="t">String</span>
+    <span class="t">File</span>.join(<span class="s">&quot;avatars&quot;</span>, <span class="k">super</span>)
+  <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="t">AvatarUploader</span>.upload(file, <span class="s">&quot;store&quot;</span>)</code></pre>
+<p>An upload past <code>max_size</code> raises <code><a href="Gemma/FileTooLarge.html">Gemma::FileTooLarge</a></code> while it streams, and
+nothing is left in storage. <code>upload(io, &quot;store&quot;, max_size: ...)</code> sets a limit
+for one call.</p>
+<h3><a id="s3-storage" class="anchor" href="#s3-storage">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>S3 storage</h3>
+<h4><a id="creating-a-client" class="anchor" href="#creating-a-client">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Creating a Client</h4>
+<p>Gemma talks to S3 itself: it signs requests with AWS Signature Version 4
+(OpenSSL HMAC-SHA256 from the standard library) and uses <code>HTTP::Client</code>, so it
+needs no XML library and no extra shard.</p>
+<pre><code class="language-crystal">client <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span><span class="t">::</span><span class="t">Client</span>.new(<span class="s">&quot;us-east-2&quot;</span>, <span class="s">&quot;key&quot;</span>, <span class="s">&quot;secret&quot;</span>)</code></pre>
+<p>For S3 compatible services, like DigitalOcean Spaces or MinIO, set a custom endpoint:</p>
+<pre><code class="language-crystal">client <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span><span class="t">::</span><span class="t">Client</span>.new(<span class="s">&quot;nyc3&quot;</span>, <span class="s">&quot;key&quot;</span>, <span class="s">&quot;secret&quot;</span>, endpoint: <span class="s">&quot;https://nyc3.digitaloceanspaces.com&quot;</span>)
+client <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span><span class="t">::</span><span class="t">Client</span>.new(<span class="s">&quot;us-east-1&quot;</span>, <span class="s">&quot;key&quot;</span>, <span class="s">&quot;secret&quot;</span>, endpoint: <span class="s">&quot;http://localhost:9000&quot;</span>)</code></pre>
+<p>The client addresses buckets in one of two styles:</p>
+<ul>
+<li><code>:virtual_hosted</code> (<code>https://&lt;bucket&gt;.&lt;endpoint host&gt;/&lt;key&gt;</code>), the default for AWS and
+DigitalOcean Spaces. Spaces presigned URLs only work in this style.</li>
+<li><code>:path</code> (<code>https://&lt;endpoint host&gt;/&lt;bucket&gt;/&lt;key&gt;</code>), the default for any other endpoint
+such as MinIO. Choose it on AWS for bucket names that contain dots.</li>
+</ul>
+<pre><code class="language-crystal">client <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span><span class="t">::</span><span class="t">Client</span>.new(<span class="s">&quot;us-east-2&quot;</span>, <span class="s">&quot;key&quot;</span>, <span class="s">&quot;secret&quot;</span>, addressing_style: <span class="n">:path</span>)</code></pre>
+<p>A request that fails raises <code><a href="Gemma/Storage/S3/ResponseError.html">Gemma::Storage::S3::ResponseError</a></code>, whose message holds the
+HTTP status and the raw response body (<code>#status_code</code>, <code>#response_body</code>).
+<code>Gemma::Storage::S3#open</code> raises <code><a href="Gemma/FileNotFound.html">Gemma::FileNotFound</a></code> for a missing object.</p>
+<h4><a id="create-a-s3-storage" class="anchor" href="#create-a-s3-storage">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Create a S3 storage</h4>
+<p>The storage is initialized by providing your bucket and client:</p>
+<pre><code class="language-crystal">storage <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span>.new(bucket: <span class="s">&quot;bucket_name&quot;</span>, client: client, prefix: <span class="s">&quot;prefix&quot;</span>)</code></pre>
+<p>Sometimes you'll want to add additional upload options to all S3 uploads. You can do that by passing the :upload_options option:</p>
+<pre><code class="language-crystal">storage <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span>.new(bucket: <span class="s">&quot;bucket_name&quot;</span>, client: client, upload_options: { <span class="s">&quot;x-amz-acl&quot;</span><span class="o">=&gt;</span> <span class="s">&quot;public-read&quot;</span> })</code></pre>
+<p>You can tell S3 storage to make uploads public:</p>
+<pre><code class="language-crystal">storage <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span>.new(bucket: <span class="s">&quot;bucket_name&quot;</span>, client: client, public: <span class="n">true</span>)</code></pre>
+<p><code>#url</code> returns a presigned GET URL valid for one day; pass <code>expires_in:</code> (a <code>Time::Span</code>
+or seconds) to change that:</p>
+<pre><code class="language-crystal">storage.url(<span class="s">&quot;photo.jpg&quot;</span>, expires_in: <span class="n">1</span>.hour)</code></pre>
+<h3><a id="orm-usage-example" class="anchor" href="#orm-usage-example">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>ORM usage example</h3>
+<h4><a id="grant" class="anchor" href="#grant">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Grant</h4>
+<p>Add <a href="GRANT_INTEGRATION.md">Grant 0.32.6</a> to the app's dependencies.
+The example uses Grant's own SQLite engine. An Amber app that already
+registers <code>primary</code> in <code>config/database.cr</code> can reuse that connection.
+Each macro declares a <code>&lt;name&gt;_data</code> column that holds JSON as TEXT.
+Add that column to the table and let the macro define it on the model.</p>
+<!-- The block below is compiled by spec/probes/json_any_probe_spec.cr. -->
+<pre><code class="language-crystal"><span class="k">require</span> <span class="s">&quot;gemma&quot;</span>
+<span class="k">require</span> <span class="s">&quot;grant&quot;</span>
+<span class="k">require</span> <span class="s">&quot;grant/adapter/sqlite/grant_engine&quot;</span>
+<span class="k">require</span> <span class="s">&quot;gemma/grant&quot;</span>
+
+<span class="t">Grant</span><span class="t">::</span><span class="t">Connections</span> <span class="o">&lt;&lt;</span> <span class="t">Grant</span><span class="t">::</span><span class="t">Adapter</span><span class="t">::</span><span class="t">Sqlite</span>.new(name: <span class="s">&quot;primary&quot;</span>, url: <span class="s">&quot;sqlite3:./db/development.db&quot;</span>)
+
+<span class="k">class</span> <span class="t">User</span> <span class="o">&lt;</span> <span class="t">Grant</span><span class="t">::</span><span class="t">Base</span>
+  connection primary
+  table users
+
+  <span class="k">include</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Grant</span><span class="t">::</span><span class="t">Attachable</span>
+  <span class="k">include</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Grant</span><span class="t">::</span><span class="t">AttachmentValidators</span>
+
+  column id : <span class="t">Int64</span>, primary: <span class="n">true</span>
+  column first_name : <span class="t">String</span>?
+
+  <span class="c"># Single file attachment; declares `avatar_data`.</span>
+  has_one_attached <span class="n">:avatar</span>
+
+  <span class="c"># Multiple file attachments; declares `documents_data`.</span>
+  has_many_attached <span class="n">:documents</span>
+
+  validates_attachment_size_of <span class="n">:avatar</span>, maximum: <span class="n">5_000_000</span>
+  validates_attachment_type_of <span class="n">:avatar</span>, accept: [<span class="s">&quot;image/jpeg&quot;</span>, <span class="s">&quot;image/png&quot;</span>]
+  validates_attachment_count_of <span class="n">:documents</span>, maximum: <span class="n">10</span>
+<span class="k">end</span>
+
+user <span class="o">=</span> <span class="t">User</span>.new(first_name: <span class="s">&quot;John&quot;</span>)
+<span class="t">File</span>.open(<span class="s">&quot;avatar.jpg&quot;</span>) { <span class="o">|</span>file<span class="o">|</span> user.avatar <span class="o">=</span> file }
+<span class="t">File</span>.open(<span class="s">&quot;doc1.pdf&quot;</span>) { <span class="o">|</span>file<span class="o">|</span> user.add_document(file) }
+<span class="t">File</span>.open(<span class="s">&quot;doc2.pdf&quot;</span>) { <span class="o">|</span>file<span class="o">|</span> user.add_document(file) }
+user.save! <span class="c"># Promote the cached files and write the columns.</span>
+
+user.avatar_url
+user.documents.map(<span class="o">&amp;</span>.url)</code></pre>
+<p>The migration adds one TEXT column per attachment:</p>
+<pre><code class="language-sql">ALTER TABLE users ADD COLUMN avatar_data TEXT;
+ALTER TABLE users ADD COLUMN documents_data TEXT;</code></pre>
+<p>What happens when:</p>
+<ul>
+<li><strong>Assigning</strong> (<code>user.avatar = io</code>, an Amber multipart part, or a
+<code><a href="Gemma/CachedFileReference.html">Gemma::CachedFileReference</a></code> from a re-rendered form) uploads to the cache
+only. A reference is accepted only for a file the cache holds, and its size
+and type are read again from the bytes.</li>
+<li><strong>Saving</strong> promotes the cached file to the store in <code>before_save</code> and
+writes the column in the same statement.</li>
+<li><strong>After the save commits</strong>, the replaced file, removed files and the cached
+copy are deleted. If the save rolls back, or a callback raises, the
+promoted file is deleted and the stored one is kept.</li>
+<li><strong><code>remove_document(file)</code>, <code>clear_documents</code>, <code>user.avatar = nil</code></strong> change
+only the record; files are deleted after the next save commits.</li>
+<li><strong>Destroying</strong> deletes the stored files after the destroy commits.</li>
+<li><strong>Setting <code>avatar_data</code> directly</strong> is refused at save, because it would
+skip the checks assignment makes.</li>
+</ul>
+<p>A cached reference works like a bearer token: whoever holds its id can
+attach that cached file. The ids are 128 random bits, so keep them in the
+form that uploaded the file and out of logs and URLs. Files cached for a form
+that is never saved stay in the cache; expire them with a storage lifecycle
+rule on the cache prefix.</p>
+<p>Validators (<code>validates_attachment_presence_of</code>, <code>_size_of</code>, <code>_type_of</code>,
+<code>_dimensions_of</code>, <code>_count_of</code>) are Grant rules and take <code>on:</code>, <code>if:</code>,
+<code>unless:</code> and <code>strict:</code>. A file whose size, type or dimensions Gemma could
+not read fails the rule that needs them.</p>
+<p><code>has_many_attached :documents, singular: document_file</code> names the helpers
+<code>add_document_file</code> and <code>remove_document_file</code>.</p>
+<h4><a id="other-or-ms" class="anchor" href="#other-or-ms">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Other ORMs</h4>
+<p>Store the file's JSON in a text column and attach through
+<code><a href="Gemma/Attacher.html">Gemma::Attacher</a></code>, which caches an upload and promotes it to permanent
+storage:</p>
+<pre><code class="language-crystal">attacher <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Attacher</span>.new
+attacher.assign(file)        <span class="c"># uploads to &quot;cache&quot;</span>
+attacher.promote_and_cleanup <span class="c"># copies to &quot;store&quot;, deletes a replaced file</span>
+column_value <span class="o">=</span> attacher.column_data
+
+attacher <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Attacher</span>.from_column(column_value)
+attacher.file.try(<span class="o">&amp;</span>.url)</code></pre>
+<h2><a id="plugins" class="anchor" href="#plugins">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Plugins</h2>
+<p>Plugins are modules an uploader includes. Without any, every upload records
+its size (counted while it streams) and its MIME type (from Gemma's built-in
+magic-byte sniffer, which needs no external command).</p>
+<h3><a id="store-dimensions" class="anchor" href="#store-dimensions">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Store Dimensions</h3>
+<p>Records the width and height of uploaded images. Files that are not images
+are stored without dimensions.</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">ImageUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">include</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">StoreDimensions</span>
+<span class="k">end</span>
+
+image <span class="o">=</span> <span class="t">ImageUploader</span>.upload(file, <span class="s">&quot;store&quot;</span>)
+image.width      <span class="c"># =&gt; 300 (Int32?)</span>
+image.height     <span class="c"># =&gt; 300</span>
+image.dimensions <span class="c"># =&gt; {300, 300}</span></code></pre>
+<p>| Tool       | Description |
+| ---------- | ----------- |
+| <code>Header</code>   | (<strong>Default</strong>) Gemma's header reader for PNG, GIF, JPEG (baseline and progressive), WebP and BMP. No external command. |
+| <code>Identify</code> | Runs ImageMagick's <code>identify</code> on the upload's first bytes. Opt-in; it needs ImageMagick installed. |</p>
+<p>Choose a tool by overriding the class method:</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">PosterUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">include</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">StoreDimensions</span>
+
+  <span class="k">def</span> <span class="m">self</span>.dimensions_tool : <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">StoreDimensions</span><span class="t">::</span><span class="t">Tools</span>
+    <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">StoreDimensions</span><span class="t">::</span><span class="t">Tools</span><span class="t">::</span><span class="t">Identify</span>
+  <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="t">PosterUploader</span>.dimensions_tool <span class="c"># =&gt; Identify</span></code></pre>
+<h3><a id="determine-mime-type" class="anchor" href="#determine-mime-type">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Determine MIME Type</h3>
+<p>Chooses how the MIME type is detected.</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">DocumentUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">include</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">DetermineMimeType</span>
+
+  <span class="k">def</span> <span class="m">self</span>.mime_type_tool : <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">DetermineMimeType</span><span class="t">::</span><span class="t">Tools</span>
+    <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">DetermineMimeType</span><span class="t">::</span><span class="t">Tools</span><span class="t">::</span><span class="t">File</span>
+  <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="t">DocumentUploader</span>.mime_type_tool             <span class="c"># =&gt; File</span>
+<span class="t">DocumentUploader</span>.upload(file, <span class="s">&quot;store&quot;</span>).mime_type <span class="c"># =&gt; &quot;application/pdf&quot;</span></code></pre>
+<p>| Tool          | Description |
+| ------------- | ----------- |
+| <code>MagicBytes</code>  | (<strong>Default</strong>) Gemma's built-in sniffer: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF, AVIF, SVG, PDF, MP3, M4A, WAV, FLAC, Ogg, MP4, QuickTime, WebM, ZIP and UTF-8 text. Anything else gives <code>nil</code>. |
+| <code>File</code>        | Runs the <code>file</code> command on the upload's first bytes. Opt-in; it needs <code>file</code> installed. |
+| <code>Mime</code>        | The client filename's extension, through <code>MIME.from_filename?</code>. |
+| <code>ContentType</code> | The client's declared <code>Content-Type</code>. |</p>
+<p><code>Mime</code> and <code>ContentType</code> are the client's claims, so Gemma uses them only for
+bytes the sniffer does not recognize, and answers <code>application/octet-stream</code>
+instead of a type a browser runs (HTML, XHTML, XML, SVG, JavaScript).</p>
+<h3><a id="custom-metadata" class="anchor" href="#custom-metadata">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Custom metadata</h3>
+<p>Override <code>custom_metadata</code> to store your own fields. It reads the upload's
+first bytes (<code><a href="Gemma.html#SNIFF_BYTES">Gemma::SNIFF_BYTES</a></code>, 256 KiB) and sees the metadata found so
+far. Built-in fields (<code>size</code>, <code>mime_type</code>, <code>width</code>, <code>height</code>, <code>filename</code>)
+always come from the file and cannot be set this way.</p>
+<pre><code class="language-crystal"><span class="k">require</span> <span class="s">&quot;digest/sha256&quot;</span>
+
+<span class="k">class</span> <span class="t">SignedUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">def</span> <span class="m">custom_metadata</span>(io : <span class="t">IO</span>, metadata : <span class="t">Gemma</span><span class="t">::</span><span class="t">Metadata</span>) : <span class="t">Hash</span>(<span class="t">String</span>, <span class="t">String</span>)
+    {<span class="s">&quot;signature&quot;</span> <span class="o">=&gt;</span> <span class="t">Digest</span><span class="t">::</span><span class="t">SHA256</span>.hexdigest(io.getb_to_end)}
+  <span class="k">end</span>
+<span class="k">end</span>
+
+signed <span class="o">=</span> <span class="t">SignedUploader</span>.upload(file, <span class="s">&quot;store&quot;</span>)
+signed.metadata.extra[<span class="s">&quot;signature&quot;</span>]</code></pre>
+<h3><a id="upgrading-from-gemma-0.6-plugins" class="anchor" href="#upgrading-from-gemma-0.6-plugins">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Upgrading from Gemma 0.6 plugins</h3>
+<p><code>load_plugin</code> and <code>finalize_plugins!</code> were removed; using them is a compile
+error that names the replacement. <code>include <a href="Gemma/Plugins/StoreDimensions.html">Gemma::Plugins::StoreDimensions</a></code>
+replaces <code>load_plugin(<a href="Gemma/Plugins/StoreDimensions.html">Gemma::Plugins::StoreDimensions</a>, ...)</code>, a
+<code>custom_metadata</code> override replaces <code>AddMetadata</code> (it runs after the
+plugins, so it sees <code>width</code> and <code>height</code>), and the <code>Column</code> plugin's
+methods are built into <code><a href="Gemma/Attacher.html">Gemma::Attacher</a></code> and read and write the
+<code>UploadedFile</code> JSON. An app that stored columns with its own
+<code>column_serializer</code> overrides <code>load_column</code> and <code>column_data</code> in its
+uploader's attacher:</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">LegacyUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">class</span> <span class="t">Attacher</span>
+    <span class="k">def</span> <span class="m">column_data</span> : <span class="t">String</span>?
+      file.try { <span class="o">|</span>stored<span class="o">|</span> <span class="s">&quot;</span><span class="i">#{</span>stored.storage_key<span class="i">}</span><span class="s">:</span><span class="i">#{</span>stored.id<span class="i">}</span><span class="s">&quot;</span> }
+    <span class="k">end</span>
+
+    <span class="k">def</span> <span class="m">load_column</span>(data : <span class="t">String</span>) : <span class="t">Gemma</span><span class="t">::</span><span class="t">UploadedFile</span>?
+      storage_key, id <span class="o">=</span> data.split(<span class="s">&#39;:&#39;</span>, <span class="n">2</span>)
+      load_data(<span class="t">Gemma</span><span class="t">::</span><span class="t">UploadedFile</span>.new(id, storage_key))
+    <span class="k">end</span>
+  <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="t">LegacyUploader</span><span class="t">::</span><span class="t">Attacher</span>.from_column(<span class="s">&quot;store:a1b2.png&quot;</span>).column_data</code></pre>
+<h2><a id="feature-progress" class="anchor" href="#feature-progress">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Feature Progress</h2>
+<p>In no particular order, features that have been implemented and are planned.
+Items not marked as completed may have partial implementations.</p>
+<ul>
+<li>[x] Gemma</li>
+<li>[x] Gemma::UploadedFile
+<ul>
+<li>[x] ==</li>
+<li>[x] #original_filename</li>
+<li>[x] #extension</li>
+<li>[x] #size</li>
+<li>[x] #mime_type</li>
+<li>[x] #url</li>
+<li>[x] #exists?</li>
+<li>[x] #open</li>
+<li>[x] #download</li>
+<li>[x] #stream</li>
+<li>[x] #replace</li>
+<li>[x] #delete</li>
+</ul>
+</li>
+<li>[x] Gemma::Attacher</li>
+<li>[ ] Gemma::Attachment</li>
+<li>[x] Gemma::Storage
+<ul>
+<li>[x] Gemma::Storage::Memory</li>
+<li>[x] Gemma::Storage::FileSystem</li>
+<li>[x] Gemma::Storage::S3</li>
+</ul>
+</li>
+<li>[ ] Uploaders
+<ul>
+<li>[x] Custom uploaders</li>
+<li>[ ] Derivatives</li>
+</ul>
+</li>
+<li>[x] ORM adapters
+<ul>
+<li>[x] <code>Grant</code> <a href="https://github.com/crimson-knight/grant">https://github.com/crimson-knight/grant</a> - <strong>Full Support with Validations</strong></li>
+</ul>
+</li>
+<li>[x] Plugins</li>
+<li>[ ] Background processing</li>
+</ul>
+<h2><a id="contributing" class="anchor" href="#contributing">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Contributing</h2>
+<ol>
+<li>Fork it (<a href="https://github.com/crimson-knight/gemma/fork">https://github.com/crimson-knight/gemma/fork</a>)</li>
+<li>Create your feature branch (<code>git checkout -b my-new-feature</code>)</li>
+<li>Commit your changes (<code>git commit -am 'Add some feature'</code>)</li>
+<li>Push to the branch (<code>git push origin my-new-feature</code>)</li>
+<li>Create a new Pull Request</li>
+</ol>
+<h2><a id="contributors" class="anchor" href="#contributors">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>Contributors</h2>
+<p><a href="https://github.com/crimson-knight/gemma/graphs/contributors">See Gemma contributors</a></p>
+</div>
+</body>
+</html>

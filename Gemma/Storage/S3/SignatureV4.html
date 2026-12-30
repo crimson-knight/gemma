@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="generator" content="Crystal Docs 1.22.3">
+<meta name="crystal_docs.project_version" content="master">
+<meta name="crystal_docs.project_name" content="gemma">
+
+
+
+<link href="../../../css/style.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript" src="../../../js/doc.js"></script>
+
+  <meta name="repository-name" content="gemma">
+  <title>Gemma::Storage::S3::SignatureV4 - gemma master</title>
+  <script type="text/javascript">
+    CrystalDocs.base_path = "../../../";
+  </script>
+</head>
+<body>
+
+<svg class="hidden">
+  <symbol id="octicon-link" viewBox="0 0 16 16">
+    <path fill="currentColor" fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path>
+  </symbol>
+</svg>
+<input type="checkbox" id="sidebar-btn">
+<label for="sidebar-btn" id="sidebar-btn-label">
+  <svg class="open" xmlns="http://www.w3.org/2000/svg" height="2em" width="2em" viewBox="0 0 512 512"><title>Open Sidebar</title><path fill="currentColor" d="M80 96v64h352V96H80zm0 112v64h352v-64H80zm0 112v64h352v-64H80z"></path></svg>
+  <svg class="close" xmlns="http://www.w3.org/2000/svg" width="2em" height="2em" viewBox="0 0 512 512"><title>Close Sidebar</title><path fill="currentColor" d="m118.6 73.4-45.2 45.2L210.7 256 73.4 393.4l45.2 45.2L256 301.3l137.4 137.3 45.2-45.2L301.3 256l137.3-137.4-45.2-45.2L256 210.7Z"></path></svg>
+</label>
+<div class="sidebar">
+  <div class="sidebar-header">
+    <div class="search-box">
+      <input type="search" class="search-input" placeholder="Search..." spellcheck="false" aria-label="Search">
+    </div>
+
+    <div class="project-summary">
+      <h1 class="project-name">
+        <a href="../../../index.html">
+          gemma
+        </a>
+      </h1>
+
+      <span class="project-version">
+        master
+      </span>
+    </div>
+  </div>
+
+  <div class="search-results hidden">
+    <ul class="search-list"></ul>
+  </div>
+
+  <div class="types-list">
+    <ul>
+  
+  <li class="parent open current" data-id="gemma/Gemma" data-name="gemma">
+      <a href="../../../Gemma.html">Gemma</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerFailed" data-name="gemma::analyzerfailed">
+      <a href="../../../Gemma/AnalyzerFailed.html">AnalyzerFailed</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerMissing" data-name="gemma::analyzermissing">
+      <a href="../../../Gemma/AnalyzerMissing.html">AnalyzerMissing</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Analyzers" data-name="gemma::analyzers">
+      <a href="../../../Gemma/Analyzers.html">Analyzers</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/ImageDimensions" data-name="gemma::analyzers::imagedimensions">
+      <a href="../../../Gemma/Analyzers/ImageDimensions.html">ImageDimensions</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/MagicBytes" data-name="gemma::analyzers::magicbytes">
+      <a href="../../../Gemma/Analyzers/MagicBytes.html">MagicBytes</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Attacher" data-name="gemma::attacher">
+      <a href="../../../Gemma/Attacher.html">Attacher</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/ClassMethods" data-name="gemma::attacher::classmethods">
+      <a href="../../../Gemma/Attacher/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/InstanceMethods" data-name="gemma::attacher::instancemethods">
+      <a href="../../../Gemma/Attacher/InstanceMethods.html">InstanceMethods</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/CachedFileReference" data-name="gemma::cachedfilereference">
+      <a href="../../../Gemma/CachedFileReference.html">CachedFileReference</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/CachedFileReference/ClientMetadata" data-name="gemma::cachedfilereference::clientmetadata">
+      <a href="../../../Gemma/CachedFileReference/ClientMetadata.html">ClientMetadata</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/ContentDisposition" data-name="gemma::contentdisposition">
+      <a href="../../../Gemma/ContentDisposition.html">ContentDisposition</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/ContentDisposition/Disposition" data-name="gemma::contentdisposition::disposition">
+      <a href="../../../Gemma/ContentDisposition/Disposition.html">Disposition</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Error" data-name="gemma::error">
+      <a href="../../../Gemma/Error.html">Error</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Filename" data-name="gemma::filename">
+      <a href="../../../Gemma/Filename.html">Filename</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileNotFound" data-name="gemma::filenotfound">
+      <a href="../../../Gemma/FileNotFound.html">FileNotFound</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileTooLarge" data-name="gemma::filetoolarge">
+      <a href="../../../Gemma/FileTooLarge.html">FileTooLarge</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Grant" data-name="gemma::grant">
+      <a href="../../../Gemma/Grant.html">Grant</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/Attachable" data-name="gemma::grant::attachable">
+      <a href="../../../Gemma/Grant/Attachable.html">Attachable</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentConverter" data-name="gemma::grant::attachmentconverter">
+      <a href="../../../Gemma/Grant/AttachmentConverter.html">AttachmentConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentList" data-name="gemma::grant::attachmentlist">
+      <a href="../../../Gemma/Grant/AttachmentList.html">AttachmentList</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentListConverter" data-name="gemma::grant::attachmentlistconverter">
+      <a href="../../../Gemma/Grant/AttachmentListConverter.html">AttachmentListConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentState" data-name="gemma::grant::attachmentstate(t)">
+      <a href="../../../Gemma/Grant/AttachmentState.html">AttachmentState</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentValidators" data-name="gemma::grant::attachmentvalidators">
+      <a href="../../../Gemma/Grant/AttachmentValidators.html">AttachmentValidators</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/SaveEntry" data-name="gemma::grant::saveentry(t)">
+      <a href="../../../Gemma/Grant/SaveEntry.html">SaveEntry</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/SingleAttachment" data-name="gemma::grant::singleattachment">
+      <a href="../../../Gemma/Grant/SingleAttachment.html">SingleAttachment</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidFile" data-name="gemma::invalidfile">
+      <a href="../../../Gemma/InvalidFile.html">InvalidFile</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidLocation" data-name="gemma::invalidlocation">
+      <a href="../../../Gemma/InvalidLocation.html">InvalidLocation</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Metadata" data-name="gemma::metadata">
+      <a href="../../../Gemma/Metadata.html">Metadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NoFileAttached" data-name="gemma::nofileattached">
+      <a href="../../../Gemma/NoFileAttached.html">NoFileAttached</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NotCached" data-name="gemma::notcached">
+      <a href="../../../Gemma/NotCached.html">NotCached</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins" data-name="gemma::plugins">
+      <a href="../../../Gemma/Plugins.html">Plugins</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/AddMetadata" data-name="gemma::plugins::addmetadata">
+      <a href="../../../Gemma/Plugins/AddMetadata.html">AddMetadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/Column" data-name="gemma::plugins::column">
+      <a href="../../../Gemma/Plugins/Column.html">Column</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/DetermineMimeType" data-name="gemma::plugins::determinemimetype">
+      <a href="../../../Gemma/Plugins/DetermineMimeType.html">DetermineMimeType</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/ClassMethods" data-name="gemma::plugins::determinemimetype::classmethods">
+      <a href="../../../Gemma/Plugins/DetermineMimeType/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer" data-name="gemma::plugins::determinemimetype::mimetypeanalyzer">
+      <a href="../../../Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer.html">MimeTypeAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/Tools" data-name="gemma::plugins::determinemimetype::tools">
+      <a href="../../../Gemma/Plugins/DetermineMimeType/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/StoreDimensions" data-name="gemma::plugins::storedimensions">
+      <a href="../../../Gemma/Plugins/StoreDimensions.html">StoreDimensions</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/ClassMethods" data-name="gemma::plugins::storedimensions::classmethods">
+      <a href="../../../Gemma/Plugins/StoreDimensions/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/DimensionsAnalyzer" data-name="gemma::plugins::storedimensions::dimensionsanalyzer">
+      <a href="../../../Gemma/Plugins/StoreDimensions/DimensionsAnalyzer.html">DimensionsAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/IdentifyAnalyzer" data-name="gemma::plugins::storedimensions::identifyanalyzer">
+      <a href="../../../Gemma/Plugins/StoreDimensions/IdentifyAnalyzer.html">IdentifyAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/Tools" data-name="gemma::plugins::storedimensions::tools">
+      <a href="../../../Gemma/Plugins/StoreDimensions/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/ReplayIO" data-name="gemma::replayio">
+      <a href="../../../Gemma/ReplayIO.html">ReplayIO</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Settings" data-name="gemma::settings">
+      <a href="../../../Gemma/Settings.html">Settings</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/SizeLimitedIO" data-name="gemma::sizelimitedio">
+      <a href="../../../Gemma/SizeLimitedIO.html">SizeLimitedIO</a>
+      
+    </li>
+  
+  <li class="parent open current" data-id="gemma/Gemma/Storage" data-name="gemma::storage">
+      <a href="../../../Gemma/Storage.html">Storage</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Base" data-name="gemma::storage::base">
+      <a href="../../../Gemma/Storage/Base.html">Base</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/FileSystem" data-name="gemma::storage::filesystem">
+      <a href="../../../Gemma/Storage/FileSystem.html">FileSystem</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Memory" data-name="gemma::storage::memory">
+      <a href="../../../Gemma/Storage/Memory.html">Memory</a>
+      
+    </li>
+  
+  <li class="parent open current" data-id="gemma/Gemma/Storage/S3" data-name="gemma::storage::s3">
+      <a href="../../../Gemma/Storage/S3.html">S3</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/AddressingStyle" data-name="gemma::storage::s3::addressingstyle">
+      <a href="../../../Gemma/Storage/S3/AddressingStyle.html">AddressingStyle</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/Client" data-name="gemma::storage::s3::client">
+      <a href="../../../Gemma/Storage/S3/Client.html">Client</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/ResponseError" data-name="gemma::storage::s3::responseerror">
+      <a href="../../../Gemma/Storage/S3/ResponseError.html">ResponseError</a>
+      
+    </li>
+  
+  <li class="parent open current" data-id="gemma/Gemma/Storage/S3/SignatureV4" data-name="gemma::storage::s3::signaturev4">
+      <a href="../../../Gemma/Storage/S3/SignatureV4.html">SignatureV4</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/SignatureV4/Signature" data-name="gemma::storage::s3::signaturev4::signature">
+      <a href="../../../Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/StorageNotRegistered" data-name="gemma::storagenotregistered">
+      <a href="../../../Gemma/StorageNotRegistered.html">StorageNotRegistered</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/UploadedFile" data-name="gemma::uploadedfile">
+      <a href="../../../Gemma/UploadedFile.html">UploadedFile</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Uploader" data-name="gemma::uploader">
+      <a href="../../../Gemma/Uploader.html">Uploader</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Uploader/Attacher" data-name="gemma::uploader::attacher">
+      <a href="../../../Gemma/Uploader/Attacher.html">Attacher</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+  </div>
+</div>
+
+
+<div class="main-content">
+<h1 class="type-name">
+
+  <span class="kind">
+    struct
+  </span> Gemma::<wbr>Storage::<wbr>S3::<wbr>SignatureV4
+
+</h1>
+
+
+  <ul class="superclass-hierarchy"><li class="superclass"><a href="../../../Gemma/Storage/S3/SignatureV4.html">Gemma::Storage::S3::SignatureV4</a></li><li class="superclass">Struct</li><li class="superclass">Value</li><li class="superclass">Object</li></ul>
+
+
+
+
+  <h2>
+    <a id="overview" class="anchor" href="#overview">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Overview
+  </h2>
+
+  <p>Signs requests with AWS Signature Version 4 (<code>AWS4-HMAC-SHA256</code>).</p>
+<p>The signer is service-neutral so it can be checked against AWS's
+published <code>aws-sig-v4-test-suite</code>; <code><a href="../../../Gemma/Storage/S3/Client.html">Gemma::Storage::S3::Client</a></code> uses it
+with the <code>s3</code> service, both for the <code>Authorization</code> header and for
+presigned (query-string) URLs.</p>
+<p>Paths are taken as already URI-encoded (S3 rule: each key byte encoded
+once, no path normalization). Query keys and values are taken raw and
+encoded here.</p>
+<pre><code class="language-crystal">signer <span class="o">=</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span><span class="t">::</span><span class="t">SignatureV4</span>.new(
+  aws_access_key: <span class="s">&quot;AKIDEXAMPLE&quot;</span>,
+  aws_secret_key: <span class="s">&quot;secret&quot;</span>,
+  region: <span class="s">&quot;us-east-1&quot;</span>,
+)
+headers <span class="o">=</span> <span class="t">HTTP</span><span class="t">::</span><span class="t">Headers</span>{<span class="s">&quot;Host&quot;</span> <span class="o">=&gt;</span> <span class="s">&quot;examplebucket.s3.amazonaws.com&quot;</span>}
+signature <span class="o">=</span> signer.sign(<span class="s">&quot;GET&quot;</span>, <span class="s">&quot;/test.txt&quot;</span>, <span class="o">[]</span> <span class="k">of</span> {<span class="t">String</span>, <span class="t">String</span>}, headers,
+  <span class="t">Gemma</span><span class="t">::</span><span class="t">Storage</span><span class="t">::</span><span class="t">S3</span><span class="t">::</span><span class="t">SignatureV4</span><span class="t">::</span><span class="t">EMPTY_PAYLOAD_HASH</span>, <span class="t">Time</span>.utc)
+signature.authorization_header <span class="c"># =&gt; &quot;AWS4-HMAC-SHA256 Credential=...&quot;</span></code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <h2>
+    <a id="defined-in" class="anchor" href="#defined-in">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Defined in:
+  </h2>
+  
+    
+      <a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L30" target="_blank">
+        gemma/storage/s3/signature_v4.cr
+      </a>
+    
+    <br/>
+  
+
+
+
+  
+    <h2>
+      <a id="constant-summary" class="anchor" href="#constant-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+      Constant Summary
+    </h2>
+  
+  <dl>
+    
+      <dt class="entry-const" id="ALGORITHM">
+        <strong>ALGORITHM</strong> = <code><span class="s">&quot;AWS4-HMAC-SHA256&quot;</span></code>
+      </dt>
+      
+    
+      <dt class="entry-const" id="EMPTY_PAYLOAD_HASH">
+        <strong>EMPTY_PAYLOAD_HASH</strong> = <code><span class="s">&quot;e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855&quot;</span></code>
+      </dt>
+      
+    
+      <dt class="entry-const" id="LONG_DATE_FORMAT">
+        <strong>LONG_DATE_FORMAT</strong> = <code><span class="s">&quot;%Y%m%dT%H%M%SZ&quot;</span></code>
+      </dt>
+      
+    
+      <dt class="entry-const" id="MAXIMUM_PRESIGNED_EXPIRY_SECONDS">
+        <strong>MAXIMUM_PRESIGNED_EXPIRY_SECONDS</strong> = <code><span class="n">604800_i64</span></code>
+      </dt>
+      
+      <dd class="entry-const-doc">
+        <p>S3 accepts presigned URLs valid for one second up to seven days.</p>
+      </dd>
+      
+    
+      <dt class="entry-const" id="SHORT_DATE_FORMAT">
+        <strong>SHORT_DATE_FORMAT</strong> = <code><span class="s">&quot;%Y%m%d&quot;</span></code>
+      </dt>
+      
+    
+      <dt class="entry-const" id="UNSIGNED_PAYLOAD">
+        <strong>UNSIGNED_PAYLOAD</strong> = <code><span class="s">&quot;UNSIGNED-PAYLOAD&quot;</span></code>
+      </dt>
+      
+    
+  </dl>
+
+
+
+  
+  <h2>
+    <a id="constructors" class="anchor" href="#constructors">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Constructors
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#new%28aws_access_key%3AString%2Caws_secret_key%3AString%2Cregion%3AString%2Cservice%3AString%3D%22s3%22%29-class-method" class="signature"><strong>.new</strong>(aws_access_key : String, aws_secret_key : String, region : String, service : String = <span class="s">&quot;s3&quot;</span>)</a>
+        
+      </li>
+    
+  </ul>
+
+
+  
+  <h2>
+    <a id="class-method-summary" class="anchor" href="#class-method-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Class Method Summary
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#long_date%28time%3ATime%29%3AString-class-method" class="signature"><strong>.long_date</strong>(time : Time) : String</a>
+        
+          <div class="summary"><p>Formats <em>time</em> as the <code>X-Amz-Date</code> value (<code>20150830T123600Z</code>).</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#uri_encode%28text%3AString%2Ckeep_slashes%3ABool%3Dfalse%29%3AString-class-method" class="signature"><strong>.uri_encode</strong>(text : String, keep_slashes : Bool = <span class="n">false</span>) : String</a>
+        
+          <div class="summary"><p>Percent-encodes <em>text</em> the way SigV4 requires: every byte except the unreserved characters `A-Z a-z 0-9 - .</p></div>
+        
+      </li>
+    
+  </ul>
+
+
+  
+
+  
+  <h2>
+    <a id="instance-method-summary" class="anchor" href="#instance-method-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Summary
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#aws_access_key%3AString-instance-method" class="signature"><strong>#aws_access_key</strong> : String</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#inspect%28io%3AIO%29%3ANil-instance-method" class="signature"><strong>#inspect</strong>(io : IO) : Nil</a>
+        
+          <div class="summary"><p>Hides the secret key from <code><a href="../../../Gemma/Storage/S3/SignatureV4.html#inspect%28io%3AIO%29%3ANil-instance-method">#inspect</a></code> output, which can reach logs.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#presign%28method%3AString%2Cencoded_path%3AString%2Chost%3AString%2Cexpires_in%3ATime%3A%3ASpan%2Csigned_at%3ATime%2Cextra_query_parameters%3AArray%28Tuple%28String%2CString%29%29%3D%5B%5Dof%3A%3ATuple%28String%2CString%29%29%3ATuple%28String%2CSignature%29-instance-method" class="signature"><strong>#presign</strong>(method : String, encoded_path : String, host : String, expires_in : Time::Span, signed_at : Time, extra_query_parameters : Array(Tuple(String, String)) = <span class="o">[]</span> <span class="k">of</span> <span class="t">::</span><span class="t">Tuple</span>(<span class="t">String</span>, <span class="t">String</span>)) : Tuple(String, Signature)</a>
+        
+          <div class="summary"><p>Builds the query parameters of a presigned URL (SigV4 query-string authentication).</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#region%3AString-instance-method" class="signature"><strong>#region</strong> : String</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#service%3AString-instance-method" class="signature"><strong>#service</strong> : String</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#sign%28method%3AString%2Cencoded_path%3AString%2Cquery_parameters%3AArray%28Tuple%28String%2CString%29%29%2Cheaders%3AHTTP%3A%3AHeaders%2Cpayload_hash%3AString%2Csigned_at%3ATime%29%3ASignature-instance-method" class="signature"><strong>#sign</strong>(method : String, encoded_path : String, query_parameters : Array(Tuple(String, String)), headers : HTTP::Headers, payload_hash : String, signed_at : Time) : Signature</a>
+        
+          <div class="summary"><p>Signs a request whose credentials travel in the <code>Authorization</code> header.</p></div>
+        
+      </li>
+    
+  </ul>
+
+
+
+  <div class="methods-inherited">
+    
+      
+
+
+      
+
+
+      
+
+
+      
+
+
+    
+      
+
+
+      
+
+
+      
+
+
+      
+
+
+    
+      
+
+
+      
+
+
+      
+
+
+      
+
+
+    
+  </div>
+
+  
+  <h2>
+    <a id="constructor-detail" class="anchor" href="#constructor-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Constructor Detail
+  </h2>
+  
+    <div class="entry-detail" id="new(aws_access_key:String,aws_secret_key:String,region:String,service:String=&quot;s3&quot;)-class-method">
+      <div class="signature">
+        
+        def self.<strong>new</strong>(aws_access_key : String, aws_secret_key : String, region : String, service : String = <span class="s">&quot;s3&quot;</span>)
+
+        <a class="method-permalink" href="#new%28aws_access_key%3AString%2Caws_secret_key%3AString%2Cregion%3AString%2Cservice%3AString%3D%22s3%22%29-class-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L58" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+  
+  <h2>
+    <a id="class-method-detail" class="anchor" href="#class-method-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Class Method Detail
+  </h2>
+  
+    <div class="entry-detail" id="long_date(time:Time):String-class-method">
+      <div class="signature">
+        
+        def self.<strong>long_date</strong>(time : Time) : String
+
+        <a class="method-permalink" href="#long_date%28time%3ATime%29%3AString-class-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Formats <em>time</em> as the <code>X-Amz-Date</code> value (<code>20150830T123600Z</code>).</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L139" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="uri_encode(text:String,keep_slashes:Bool=false):String-class-method">
+      <div class="signature">
+        
+        def self.<strong>uri_encode</strong>(text : String, keep_slashes : Bool = <span class="n">false</span>) : String
+
+        <a class="method-permalink" href="#uri_encode%28text%3AString%2Ckeep_slashes%3ABool%3Dfalse%29%3AString-class-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Percent-encodes <em>text</em> the way SigV4 requires: every byte except the
+unreserved characters <code>A-Z a-z 0-9 - . _ ~</code> becomes <code>%XX</code> (uppercase
+hex). Pass <code>keep_slashes: true</code> to encode an S3 object key as a path.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L146" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+  
+
+  
+  <h2>
+    <a id="instance-method-detail" class="anchor" href="#instance-method-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Detail
+  </h2>
+  
+    <div class="entry-detail" id="aws_access_key:String-instance-method">
+      <div class="signature">
+        
+        def <strong>aws_access_key</strong> : String
+
+        <a class="method-permalink" href="#aws_access_key%3AString-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L54" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="inspect(io:IO):Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>inspect</strong>(io : IO) : Nil
+
+        <a class="method-permalink" href="#inspect%28io%3AIO%29%3ANil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Hides the secret key from <code><a href="../../../Gemma/Storage/S3/SignatureV4.html#inspect%28io%3AIO%29%3ANil-instance-method">#inspect</a></code> output, which can reach logs.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L62" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="presign(method:String,encoded_path:String,host:String,expires_in:Time::Span,signed_at:Time,extra_query_parameters:Array(Tuple(String,String))=[]of::Tuple(String,String)):Tuple(String,Signature)-instance-method">
+      <div class="signature">
+        
+        def <strong>presign</strong>(method : String, encoded_path : String, host : String, expires_in : Time::Span, signed_at : Time, extra_query_parameters : Array(Tuple(String, String)) = <span class="o">[]</span> <span class="k">of</span> <span class="t">::</span><span class="t">Tuple</span>(<span class="t">String</span>, <span class="t">String</span>)) : Tuple(String, <a href="../../../Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a>)
+
+        <a class="method-permalink" href="#presign%28method%3AString%2Cencoded_path%3AString%2Chost%3AString%2Cexpires_in%3ATime%3A%3ASpan%2Csigned_at%3ATime%2Cextra_query_parameters%3AArray%28Tuple%28String%2CString%29%29%3D%5B%5Dof%3A%3ATuple%28String%2CString%29%29%3ATuple%28String%2CSignature%29-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Builds the query parameters of a presigned URL (SigV4 query-string
+authentication). Only the <code>host</code> header is signed and the payload is
+<code>UNSIGNED-PAYLOAD</code>, as S3 expects for presigned URLs.</p>
+<p>Raises <code>ArgumentError</code> unless <em>expires_in</em> is 1 to 604,800 seconds.</p>
+<p>Returns the full, encoded query string including <code>X-Amz-<a href="../../../Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a></code>,
+together with the <code><a href="../../../Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a></code> it came from.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L111" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="region:String-instance-method">
+      <div class="signature">
+        
+        def <strong>region</strong> : String
+
+        <a class="method-permalink" href="#region%3AString-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L55" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="service:String-instance-method">
+      <div class="signature">
+        
+        def <strong>service</strong> : String
+
+        <a class="method-permalink" href="#service%3AString-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L56" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="sign(method:String,encoded_path:String,query_parameters:Array(Tuple(String,String)),headers:HTTP::Headers,payload_hash:String,signed_at:Time):Signature-instance-method">
+      <div class="signature">
+        
+        def <strong>sign</strong>(method : String, encoded_path : String, query_parameters : Array(Tuple(String, String)), headers : HTTP::Headers, payload_hash : String, signed_at : Time) : <a href="../../../Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a>
+
+        <a class="method-permalink" href="#sign%28method%3AString%2Cencoded_path%3AString%2Cquery_parameters%3AArray%28Tuple%28String%2CString%29%29%2Cheaders%3AHTTP%3A%3AHeaders%2Cpayload_hash%3AString%2Csigned_at%3ATime%29%3ASignature-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Signs a request whose credentials travel in the <code>Authorization</code>
+header. <em>headers</em> must already contain every header to sign,
+including <code>Host</code> and <code>X-Amz-Date</code> (see <code><a href="../../../Gemma/Storage/S3/SignatureV4.html#long_date%28time%3ATime%29%3AString-class-method">.long_date</a></code>).</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/storage/s3/signature_v4.cr#L70" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+
+</div>
+
+</body>
+</html>

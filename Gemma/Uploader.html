@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="generator" content="Crystal Docs 1.22.3">
+<meta name="crystal_docs.project_version" content="master">
+<meta name="crystal_docs.project_name" content="gemma">
+
+
+
+<link href="../css/style.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript" src="../js/doc.js"></script>
+
+  <meta name="repository-name" content="gemma">
+  <title>Gemma::Uploader - gemma master</title>
+  <script type="text/javascript">
+    CrystalDocs.base_path = "../";
+  </script>
+</head>
+<body>
+
+<svg class="hidden">
+  <symbol id="octicon-link" viewBox="0 0 16 16">
+    <path fill="currentColor" fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path>
+  </symbol>
+</svg>
+<input type="checkbox" id="sidebar-btn">
+<label for="sidebar-btn" id="sidebar-btn-label">
+  <svg class="open" xmlns="http://www.w3.org/2000/svg" height="2em" width="2em" viewBox="0 0 512 512"><title>Open Sidebar</title><path fill="currentColor" d="M80 96v64h352V96H80zm0 112v64h352v-64H80zm0 112v64h352v-64H80z"></path></svg>
+  <svg class="close" xmlns="http://www.w3.org/2000/svg" width="2em" height="2em" viewBox="0 0 512 512"><title>Close Sidebar</title><path fill="currentColor" d="m118.6 73.4-45.2 45.2L210.7 256 73.4 393.4l45.2 45.2L256 301.3l137.4 137.3 45.2-45.2L301.3 256l137.3-137.4-45.2-45.2L256 210.7Z"></path></svg>
+</label>
+<div class="sidebar">
+  <div class="sidebar-header">
+    <div class="search-box">
+      <input type="search" class="search-input" placeholder="Search..." spellcheck="false" aria-label="Search">
+    </div>
+
+    <div class="project-summary">
+      <h1 class="project-name">
+        <a href="../index.html">
+          gemma
+        </a>
+      </h1>
+
+      <span class="project-version">
+        master
+      </span>
+    </div>
+  </div>
+
+  <div class="search-results hidden">
+    <ul class="search-list"></ul>
+  </div>
+
+  <div class="types-list">
+    <ul>
+  
+  <li class="parent open current" data-id="gemma/Gemma" data-name="gemma">
+      <a href="../Gemma.html">Gemma</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerFailed" data-name="gemma::analyzerfailed">
+      <a href="../Gemma/AnalyzerFailed.html">AnalyzerFailed</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/AnalyzerMissing" data-name="gemma::analyzermissing">
+      <a href="../Gemma/AnalyzerMissing.html">AnalyzerMissing</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Analyzers" data-name="gemma::analyzers">
+      <a href="../Gemma/Analyzers.html">Analyzers</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/ImageDimensions" data-name="gemma::analyzers::imagedimensions">
+      <a href="../Gemma/Analyzers/ImageDimensions.html">ImageDimensions</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Analyzers/MagicBytes" data-name="gemma::analyzers::magicbytes">
+      <a href="../Gemma/Analyzers/MagicBytes.html">MagicBytes</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Attacher" data-name="gemma::attacher">
+      <a href="../Gemma/Attacher.html">Attacher</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/ClassMethods" data-name="gemma::attacher::classmethods">
+      <a href="../Gemma/Attacher/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Attacher/InstanceMethods" data-name="gemma::attacher::instancemethods">
+      <a href="../Gemma/Attacher/InstanceMethods.html">InstanceMethods</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/CachedFileReference" data-name="gemma::cachedfilereference">
+      <a href="../Gemma/CachedFileReference.html">CachedFileReference</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/CachedFileReference/ClientMetadata" data-name="gemma::cachedfilereference::clientmetadata">
+      <a href="../Gemma/CachedFileReference/ClientMetadata.html">ClientMetadata</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/ContentDisposition" data-name="gemma::contentdisposition">
+      <a href="../Gemma/ContentDisposition.html">ContentDisposition</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/ContentDisposition/Disposition" data-name="gemma::contentdisposition::disposition">
+      <a href="../Gemma/ContentDisposition/Disposition.html">Disposition</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Error" data-name="gemma::error">
+      <a href="../Gemma/Error.html">Error</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Filename" data-name="gemma::filename">
+      <a href="../Gemma/Filename.html">Filename</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileNotFound" data-name="gemma::filenotfound">
+      <a href="../Gemma/FileNotFound.html">FileNotFound</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/FileTooLarge" data-name="gemma::filetoolarge">
+      <a href="../Gemma/FileTooLarge.html">FileTooLarge</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Grant" data-name="gemma::grant">
+      <a href="../Gemma/Grant.html">Grant</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/Attachable" data-name="gemma::grant::attachable">
+      <a href="../Gemma/Grant/Attachable.html">Attachable</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentConverter" data-name="gemma::grant::attachmentconverter">
+      <a href="../Gemma/Grant/AttachmentConverter.html">AttachmentConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentList" data-name="gemma::grant::attachmentlist">
+      <a href="../Gemma/Grant/AttachmentList.html">AttachmentList</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentListConverter" data-name="gemma::grant::attachmentlistconverter">
+      <a href="../Gemma/Grant/AttachmentListConverter.html">AttachmentListConverter</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentState" data-name="gemma::grant::attachmentstate(t)">
+      <a href="../Gemma/Grant/AttachmentState.html">AttachmentState</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/AttachmentValidators" data-name="gemma::grant::attachmentvalidators">
+      <a href="../Gemma/Grant/AttachmentValidators.html">AttachmentValidators</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/SaveEntry" data-name="gemma::grant::saveentry(t)">
+      <a href="../Gemma/Grant/SaveEntry.html">SaveEntry</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Grant/SingleAttachment" data-name="gemma::grant::singleattachment">
+      <a href="../Gemma/Grant/SingleAttachment.html">SingleAttachment</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidFile" data-name="gemma::invalidfile">
+      <a href="../Gemma/InvalidFile.html">InvalidFile</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/InvalidLocation" data-name="gemma::invalidlocation">
+      <a href="../Gemma/InvalidLocation.html">InvalidLocation</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Metadata" data-name="gemma::metadata">
+      <a href="../Gemma/Metadata.html">Metadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NoFileAttached" data-name="gemma::nofileattached">
+      <a href="../Gemma/NoFileAttached.html">NoFileAttached</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/NotCached" data-name="gemma::notcached">
+      <a href="../Gemma/NotCached.html">NotCached</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins" data-name="gemma::plugins">
+      <a href="../Gemma/Plugins.html">Plugins</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/AddMetadata" data-name="gemma::plugins::addmetadata">
+      <a href="../Gemma/Plugins/AddMetadata.html">AddMetadata</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/Column" data-name="gemma::plugins::column">
+      <a href="../Gemma/Plugins/Column.html">Column</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/DetermineMimeType" data-name="gemma::plugins::determinemimetype">
+      <a href="../Gemma/Plugins/DetermineMimeType.html">DetermineMimeType</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/ClassMethods" data-name="gemma::plugins::determinemimetype::classmethods">
+      <a href="../Gemma/Plugins/DetermineMimeType/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer" data-name="gemma::plugins::determinemimetype::mimetypeanalyzer">
+      <a href="../Gemma/Plugins/DetermineMimeType/MimeTypeAnalyzer.html">MimeTypeAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/DetermineMimeType/Tools" data-name="gemma::plugins::determinemimetype::tools">
+      <a href="../Gemma/Plugins/DetermineMimeType/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Plugins/StoreDimensions" data-name="gemma::plugins::storedimensions">
+      <a href="../Gemma/Plugins/StoreDimensions.html">StoreDimensions</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/ClassMethods" data-name="gemma::plugins::storedimensions::classmethods">
+      <a href="../Gemma/Plugins/StoreDimensions/ClassMethods.html">ClassMethods</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/DimensionsAnalyzer" data-name="gemma::plugins::storedimensions::dimensionsanalyzer">
+      <a href="../Gemma/Plugins/StoreDimensions/DimensionsAnalyzer.html">DimensionsAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/IdentifyAnalyzer" data-name="gemma::plugins::storedimensions::identifyanalyzer">
+      <a href="../Gemma/Plugins/StoreDimensions/IdentifyAnalyzer.html">IdentifyAnalyzer</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Plugins/StoreDimensions/Tools" data-name="gemma::plugins::storedimensions::tools">
+      <a href="../Gemma/Plugins/StoreDimensions/Tools.html">Tools</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/ReplayIO" data-name="gemma::replayio">
+      <a href="../Gemma/ReplayIO.html">ReplayIO</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Settings" data-name="gemma::settings">
+      <a href="../Gemma/Settings.html">Settings</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/SizeLimitedIO" data-name="gemma::sizelimitedio">
+      <a href="../Gemma/SizeLimitedIO.html">SizeLimitedIO</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage" data-name="gemma::storage">
+      <a href="../Gemma/Storage.html">Storage</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Base" data-name="gemma::storage::base">
+      <a href="../Gemma/Storage/Base.html">Base</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/FileSystem" data-name="gemma::storage::filesystem">
+      <a href="../Gemma/Storage/FileSystem.html">FileSystem</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/Memory" data-name="gemma::storage::memory">
+      <a href="../Gemma/Storage/Memory.html">Memory</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage/S3" data-name="gemma::storage::s3">
+      <a href="../Gemma/Storage/S3.html">S3</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/AddressingStyle" data-name="gemma::storage::s3::addressingstyle">
+      <a href="../Gemma/Storage/S3/AddressingStyle.html">AddressingStyle</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/Client" data-name="gemma::storage::s3::client">
+      <a href="../Gemma/Storage/S3/Client.html">Client</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/ResponseError" data-name="gemma::storage::s3::responseerror">
+      <a href="../Gemma/Storage/S3/ResponseError.html">ResponseError</a>
+      
+    </li>
+  
+  <li class="parent " data-id="gemma/Gemma/Storage/S3/SignatureV4" data-name="gemma::storage::s3::signaturev4">
+      <a href="../Gemma/Storage/S3/SignatureV4.html">SignatureV4</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Storage/S3/SignatureV4/Signature" data-name="gemma::storage::s3::signaturev4::signature">
+      <a href="../Gemma/Storage/S3/SignatureV4/Signature.html">Signature</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/StorageNotRegistered" data-name="gemma::storagenotregistered">
+      <a href="../Gemma/StorageNotRegistered.html">StorageNotRegistered</a>
+      
+    </li>
+  
+  <li class=" " data-id="gemma/Gemma/UploadedFile" data-name="gemma::uploadedfile">
+      <a href="../Gemma/UploadedFile.html">UploadedFile</a>
+      
+    </li>
+  
+  <li class="parent open current" data-id="gemma/Gemma/Uploader" data-name="gemma::uploader">
+      <a href="../Gemma/Uploader.html">Uploader</a>
+      
+        <ul>
+  
+  <li class=" " data-id="gemma/Gemma/Uploader/Attacher" data-name="gemma::uploader::attacher">
+      <a href="../Gemma/Uploader/Attacher.html">Attacher</a>
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+      
+    </li>
+  
+</ul>
+
+  </div>
+</div>
+
+
+<div class="main-content">
+<h1 class="type-name">
+
+  <span class="kind">
+    class
+  </span> Gemma::<wbr>Uploader
+
+</h1>
+
+
+  <ul class="superclass-hierarchy"><li class="superclass"><a href="../Gemma/Uploader.html">Gemma::Uploader</a></li><li class="superclass">Reference</li><li class="superclass">Object</li></ul>
+
+
+
+
+  <h2>
+    <a id="overview" class="anchor" href="#overview">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Overview
+  </h2>
+
+  <p>The base uploader. An app's uploaders subclass it, override its methods
+(<code><a href="../Gemma/Uploader.html#max_size%3AInt64%7CNil-instance-method">#max_size</a></code>, <code><a href="../Gemma/Uploader.html#generate_location%28metadata%3AMetadata%29%3AString-instance-method">#generate_location</a></code>, <code><a href="../Gemma/Uploader.html#custom_metadata%28io%3AIO%2Cmetadata%3AMetadata%29%3AHash%28String%2CString%29-instance-method">#custom_metadata</a></code>) and include plugin
+modules:</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">AvatarUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">include</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Plugins</span><span class="t">::</span><span class="t">StoreDimensions</span>
+
+  <span class="k">def</span> <span class="m">max_size</span> : <span class="t">Int64</span>?
+    <span class="n">5_000_000_i64</span>
+  <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="t">AvatarUploader</span>.upload(io, <span class="s">&quot;store&quot;</span>).metadata.width <span class="c"># =&gt; 300</span></code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <h2>
+    <a id="defined-in" class="anchor" href="#defined-in">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Defined in:
+  </h2>
+  
+    
+      <a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L17" target="_blank">
+        gemma/uploader.cr
+      </a>
+    
+    <br/>
+  
+
+
+
+
+
+  
+  <h2>
+    <a id="constructors" class="anchor" href="#constructors">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Constructors
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#new%28storage_key%3AString%29-class-method" class="signature"><strong>.new</strong>(storage_key : String)</a>
+        
+      </li>
+    
+  </ul>
+
+
+  
+  <h2>
+    <a id="class-method-summary" class="anchor" href="#class-method-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Class Method Summary
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#upload%28io%2Cstorage%3AString%2C%2A%2Aoptions%29%3AUploadedFile-class-method" class="signature"><strong>.upload</strong>(io, storage : String, **options) : UploadedFile</a>
+        
+          <div class="summary"><p>Uploads <em>io</em> to the storage named <em>storage</em>.</p></div>
+        
+      </li>
+    
+  </ul>
+
+
+  
+  <h2>
+    <a id="macro-summary" class="anchor" href="#macro-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Macro Summary
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#finalize_plugins%21-macro" class="signature"><strong>finalize_plugins!</strong></a>
+        
+          <div class="summary"><p>Removed in Gemma 0.7 with <code><a href="../Gemma/Uploader.html#load_plugin%28plugin%2C%2A%2Aoptions%29-macro">load_plugin</a></code>.</p>
+<p><span class="flag red">DEPRECATED</span>  Delete the call; plugins are modules now.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#load_plugin%28plugin%2C%2A%2Aoptions%29-macro" class="signature"><strong>load_plugin</strong>(plugin, **options)</a>
+        
+          <div class="summary"><p>Removed in Gemma 0.7: plugins are modules now.</p>
+<p><span class="flag red">DEPRECATED</span>  Include the plugin module instead; see the compile error.</p></div>
+        
+      </li>
+    
+  </ul>
+
+
+  
+  <h2>
+    <a id="instance-method-summary" class="anchor" href="#instance-method-summary">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Summary
+  </h2>
+  <ul class="list-summary">
+    
+      <li class="entry-summary">
+        <a href="#custom_metadata%28io%3AIO%2Cmetadata%3AMetadata%29%3AHash%28String%2CString%29-instance-method" class="signature"><strong>#custom_metadata</strong>(io : IO, metadata : Metadata) : Hash(String, String)</a>
+        
+          <div class="summary"><p>Custom fields to store with each upload, computed from its first bytes (<em>io</em>, at most <code><a href="../Gemma.html#SNIFF_BYTES">SNIFF_BYTES</a></code>) and <em>metadata</em>, a copy of everything found before it (plugins included, so <code>width</code> is set for an image with <code>StoreDimensions</code>).</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#detect_mime_type%28prefix%3ABytes%2Cmetadata%3AMetadata%29%3AString%7CNil-instance-method" class="signature"><strong>#detect_mime_type</strong>(prefix : Bytes, metadata : Metadata) : String | Nil</a>
+        
+          <div class="summary"><p>Detects the MIME type from the first bytes with the built-in magic-byte sniffer.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#extract_metadata%28prefix%3ABytes%2Cmetadata%3AMetadata%29%3AMetadata-instance-method" class="signature"><strong>#extract_metadata</strong>(prefix : Bytes, metadata : Metadata) : Metadata</a>
+        
+          <div class="summary"><p>Fills <em>metadata</em> from the upload's first bytes (<em>prefix</em>, at most <code><a href="../Gemma.html#SNIFF_BYTES">SNIFF_BYTES</a></code>).</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#extract_stored_metadata%28id%3AString%2Cfilename%3AString%7CNil%3Dnil%29%3AMetadata-instance-method" class="signature"><strong>#extract_stored_metadata</strong>(id : String, filename : String | Nil = <span class="n">nil</span>) : Metadata</a>
+        
+          <div class="summary"><p>Returns the metadata of the file already stored at <em>id</em> on this uploader's storage, read from the stored bytes.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#generate_location%28metadata%3AMetadata%29%3AString-instance-method" class="signature"><strong>#generate_location</strong>(metadata : Metadata) : String</a>
+        
+          <div class="summary"><p>Generates a location: 32 random hex characters, plus an extension that matches the detected MIME type.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#generate_uid%3AString-instance-method" class="signature"><strong>#generate_uid</strong> : String</a>
+        
+          <div class="summary"><p>32 hex characters from the system's secure random source.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#max_size%3AInt64%7CNil-instance-method" class="signature"><strong>#max_size</strong> : Int64 | Nil</a>
+        
+          <div class="summary"><p>The largest upload this uploader accepts, in bytes, or nil for no limit.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#storage%3AStorage%3A%3ABase-instance-method" class="signature"><strong>#storage</strong> : Storage::Base</a>
+        
+          <div class="summary"><p>Returns the storage this uploader writes to.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#storage_key%3AString-instance-method" class="signature"><strong>#storage_key</strong> : String</a>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#upload%28io%3AIO%2C%2A%2Clocation%3AString%7CNil%3Dnil%2Cfilename%3AString%7CNil%3Dnil%2Cdeclared_content_type%3AString%7CNil%3Dnil%2Cmetadata%3AHash%28String%2CString%29%7CNil%3Dnil%2Cmax_size%3AInt64%7CNil%3Dself.max_size%29%3AUploadedFile-instance-method" class="signature"><strong>#upload</strong>(io : IO, *, location : String | Nil = <span class="n">nil</span>, filename : String | Nil = <span class="n">nil</span>, declared_content_type : String | Nil = <span class="n">nil</span>, metadata : Hash(String, String) | Nil = <span class="n">nil</span>, max_size : Int64 | Nil = <span class="k">self</span>.max_size) : UploadedFile</a>
+        
+          <div class="summary"><p>Streams <em>io</em> to this uploader's storage and returns the stored file.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#upload%28source%3AUploadedFile%2C%2A%2Clocation%3AString%7CNil%3Dnil%2Cmax_size%3AInt64%7CNil%3Dself.max_size%29%3AUploadedFile-instance-method" class="signature"><strong>#upload</strong>(source : UploadedFile, *, location : String | Nil = <span class="n">nil</span>, max_size : Int64 | Nil = <span class="k">self</span>.max_size) : UploadedFile</a>
+        
+          <div class="summary"><p>Copies <em>source</em> (a file on another storage) to this uploader's storage.</p></div>
+        
+      </li>
+    
+      <li class="entry-summary">
+        <a href="#upload%28part%2C%2A%2Clocation%3AString%7CNil%3Dnil%2Cmetadata%3AHash%28String%2CString%29%7CNil%3Dnil%2Cmax_size%3AInt64%7CNil%3Dself.max_size%29%3AUploadedFile-instance-method" class="signature"><strong>#upload</strong>(part, *, location : String | Nil = <span class="n">nil</span>, metadata : Hash(String, String) | Nil = <span class="n">nil</span>, max_size : Int64 | Nil = <span class="k">self</span>.max_size) : UploadedFile</a>
+        
+          <div class="summary"><p>Uploads a multipart part: anything shaped like <code>Amber::Router::File</code> (<code>#file</code>, <code>#filename</code>, <code>#headers</code>).</p></div>
+        
+      </li>
+    
+  </ul>
+
+
+
+  <div class="methods-inherited">
+    
+      
+
+
+      
+
+
+      
+
+
+      
+
+
+    
+      
+
+
+      
+
+
+      
+
+
+      
+
+
+    
+  </div>
+
+  
+  <h2>
+    <a id="constructor-detail" class="anchor" href="#constructor-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Constructor Detail
+  </h2>
+  
+    <div class="entry-detail" id="new(storage_key:String)-class-method">
+      <div class="signature">
+        
+        def self.<strong>new</strong>(storage_key : String)
+
+        <a class="method-permalink" href="#new%28storage_key%3AString%29-class-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L57" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+  
+  <h2>
+    <a id="class-method-detail" class="anchor" href="#class-method-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Class Method Detail
+  </h2>
+  
+    <div class="entry-detail" id="upload(io,storage:String,**options):UploadedFile-class-method">
+      <div class="signature">
+        
+        def self.<strong>upload</strong>(io, storage : String, **options) : <a href="../Gemma/UploadedFile.html">UploadedFile</a>
+
+        <a class="method-permalink" href="#upload%28io%2Cstorage%3AString%2C%2A%2Aoptions%29%3AUploadedFile-class-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Uploads <em>io</em> to the storage named <em>storage</em>. See <code><a href="../Gemma/Uploader.html#upload%28io%3AIO%2C%2A%2Clocation%3AString%7CNil%3Dnil%2Cfilename%3AString%7CNil%3Dnil%2Cdeclared_content_type%3AString%7CNil%3Dnil%2Cmetadata%3AHash%28String%2CString%29%7CNil%3Dnil%2Cmax_size%3AInt64%7CNil%3Dself.max_size%29%3AUploadedFile-instance-method">#upload</a></code>.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L19" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+  
+  <h2>
+    <a id="macro-detail" class="anchor" href="#macro-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Macro Detail
+  </h2>
+  
+    <div class="entry-detail" id="finalize_plugins!-macro">
+      <div class="signature">
+        
+        macro <strong>finalize_plugins!</strong>
+
+        <a class="method-permalink" href="#finalize_plugins%21-macro">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Removed in Gemma 0.7 with <code><a href="../Gemma/Uploader.html#load_plugin%28plugin%2C%2A%2Aoptions%29-macro">load_plugin</a></code>.</p>
+<p><span class="flag red">DEPRECATED</span>  Delete the call; plugins are modules now.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L51" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="load_plugin(plugin,**options)-macro">
+      <div class="signature">
+        
+        macro <strong>load_plugin</strong>(plugin, **options)
+
+        <a class="method-permalink" href="#load_plugin%28plugin%2C%2A%2Aoptions%29-macro">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Removed in Gemma 0.7: plugins are modules now.</p>
+<p><span class="flag red">DEPRECATED</span>  Include the plugin module instead; see the compile error.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L38" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+  
+  <h2>
+    <a id="instance-method-detail" class="anchor" href="#instance-method-detail">
+  <svg class="octicon-link" aria-hidden="true">
+    <use href="#octicon-link"/>
+  </svg>
+</a>
+    Instance Method Detail
+  </h2>
+  
+    <div class="entry-detail" id="custom_metadata(io:IO,metadata:Metadata):Hash(String,String)-instance-method">
+      <div class="signature">
+        
+        def <strong>custom_metadata</strong>(io : IO, metadata : <a href="../Gemma/Metadata.html">Metadata</a>) : Hash(String, String)
+
+        <a class="method-permalink" href="#custom_metadata%28io%3AIO%2Cmetadata%3AMetadata%29%3AHash%28String%2CString%29-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Custom fields to store with each upload, computed from its first bytes
+(<em>io</em>, at most <code><a href="../Gemma.html#SNIFF_BYTES">SNIFF_BYTES</a></code>) and <em>metadata</em>, a copy of everything
+found before it (plugins included, so <code>width</code> is set for an image with
+<code>StoreDimensions</code>). Override it in an uploader; the base uploader adds
+none. Built-in fields (<code>size</code>, <code>mime_type</code>, <code>width</code>, <code>height</code>,
+<code>filename</code>) come from the file: returning them, or changing them on
+the copy, has no effect.</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">DocumentUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">def</span> <span class="m">custom_metadata</span>(io : <span class="t">IO</span>, metadata : <span class="t">Gemma</span><span class="t">::</span><span class="t">Metadata</span>) : <span class="t">Hash</span>(<span class="t">String</span>, <span class="t">String</span>)
+    {<span class="s">&quot;first_line&quot;</span> <span class="o">=&gt;</span> io.gets <span class="o">||</span> <span class="s">&quot;&quot;</span>}
+  <span class="k">end</span>
+<span class="k">end</span></code></pre>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L184" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="detect_mime_type(prefix:Bytes,metadata:Metadata):String|Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>detect_mime_type</strong>(prefix : Bytes, metadata : <a href="../Gemma/Metadata.html">Metadata</a>) : String | Nil
+
+        <a class="method-permalink" href="#detect_mime_type%28prefix%3ABytes%2Cmetadata%3AMetadata%29%3AString%7CNil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Detects the MIME type from the first bytes with the built-in
+magic-byte sniffer. Plugins may override it.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L190" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="extract_metadata(prefix:Bytes,metadata:Metadata):Metadata-instance-method">
+      <div class="signature">
+        
+        def <strong>extract_metadata</strong>(prefix : Bytes, metadata : <a href="../Gemma/Metadata.html">Metadata</a>) : <a href="../Gemma/Metadata.html">Metadata</a>
+
+        <a class="method-permalink" href="#extract_metadata%28prefix%3ABytes%2Cmetadata%3AMetadata%29%3AMetadata-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Fills <em>metadata</em> from the upload's first bytes (<em>prefix</em>, at most
+<code><a href="../Gemma.html#SNIFF_BYTES">SNIFF_BYTES</a></code>). <em>metadata</em> arrives holding the client's filename,
+declared content type and custom fields. The base uploader detects
+the MIME type; plugins add to it and call <code>super</code>.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L164" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="extract_stored_metadata(id:String,filename:String|Nil=nil):Metadata-instance-method">
+      <div class="signature">
+        
+        def <strong>extract_stored_metadata</strong>(id : String, filename : String | Nil = <span class="n">nil</span>) : <a href="../Gemma/Metadata.html">Metadata</a>
+
+        <a class="method-permalink" href="#extract_stored_metadata%28id%3AString%2Cfilename%3AString%7CNil%3Dnil%29%3AMetadata-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Returns the metadata of the file already stored at <em>id</em> on this
+uploader's storage, read from the stored bytes. <em>filename</em> is recorded
+as the original filename; nothing else is taken from the caller.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L135" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="generate_location(metadata:Metadata):String-instance-method">
+      <div class="signature">
+        
+        def <strong>generate_location</strong>(metadata : <a href="../Gemma/Metadata.html">Metadata</a>) : String
+
+        <a class="method-permalink" href="#generate_location%28metadata%3AMetadata%29%3AString-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Generates a location: 32 random hex characters, plus an extension
+that matches the detected MIME type. Override it to choose your own.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L149" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="generate_uid:String-instance-method">
+      <div class="signature">
+        
+        def <strong>generate_uid</strong> : String
+
+        <a class="method-permalink" href="#generate_uid%3AString-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>32 hex characters from the system's secure random source.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L156" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="max_size:Int64|Nil-instance-method">
+      <div class="signature">
+        
+        def <strong>max_size</strong> : Int64 | Nil
+
+        <a class="method-permalink" href="#max_size%3AInt64%7CNil-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>The largest upload this uploader accepts, in bytes, or nil for no
+limit. Override it in an uploader:</p>
+<pre><code class="language-crystal"><span class="k">class</span> <span class="t">AvatarUploader</span> <span class="o">&lt;</span> <span class="t">Gemma</span><span class="t">::</span><span class="t">Uploader</span>
+  <span class="k">def</span> <span class="m">max_size</span> : <span class="t">Int64</span>?
+    <span class="n">5_000_000_i64</span>
+  <span class="k">end</span>
+<span class="k">end</span></code></pre>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L75" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="storage:Storage::Base-instance-method">
+      <div class="signature">
+        
+        def <strong>storage</strong> : <a href="../Gemma/Storage/Base.html">Storage::Base</a>
+
+        <a class="method-permalink" href="#storage%3AStorage%3A%3ABase-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Returns the storage this uploader writes to.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L61" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="storage_key:String-instance-method">
+      <div class="signature">
+        
+        def <strong>storage_key</strong> : String
+
+        <a class="method-permalink" href="#storage_key%3AString-instance-method">#</a>
+      </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L55" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="upload(io:IO,*,location:String|Nil=nil,filename:String|Nil=nil,declared_content_type:String|Nil=nil,metadata:Hash(String,String)|Nil=nil,max_size:Int64|Nil=self.max_size):UploadedFile-instance-method">
+      <div class="signature">
+        
+        def <strong>upload</strong>(io : IO, *, location : String | Nil = <span class="n">nil</span>, filename : String | Nil = <span class="n">nil</span>, declared_content_type : String | Nil = <span class="n">nil</span>, metadata : Hash(String, String) | Nil = <span class="n">nil</span>, max_size : Int64 | Nil = <span class="k">self</span>.max_size) : <a href="../Gemma/UploadedFile.html">UploadedFile</a>
+
+        <a class="method-permalink" href="#upload%28io%3AIO%2C%2A%2Clocation%3AString%7CNil%3Dnil%2Cfilename%3AString%7CNil%3Dnil%2Cdeclared_content_type%3AString%7CNil%3Dnil%2Cmetadata%3AHash%28String%2CString%29%7CNil%3Dnil%2Cmax_size%3AInt64%7CNil%3Dself.max_size%29%3AUploadedFile-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Streams <em>io</em> to this uploader's storage and returns the stored file.</p>
+<p>Gemma reads the first bytes to detect the MIME type (and, with
+plugins, dimensions), counts the bytes as they stream, and raises
+<code><a href="../Gemma/FileTooLarge.html">Gemma::FileTooLarge</a></code> past <em>max_size</em>, leaving nothing in storage. It
+never rewinds, closes or deletes <em>io</em>, so a pipe or a request body
+works and the caller still owns <em>io</em> afterwards.</p>
+<ul>
+<li><em>filename</em>: the client's filename (otherwise read from the IO's
+<code>original_filename</code> or <code>path</code>); it is sanitized.</li>
+<li><em>declared_content_type</em>: the client's <code>Content-Type</code>, recorded as
+<code>extra[&quot;declared_content_type&quot;]</code> and never used as the MIME type.</li>
+<li><em>metadata</em>: custom fields. Only <code>filename</code> and custom keys are taken;
+<code>size</code>, <code>mime_type</code>, <code>width</code> and <code>height</code> always come from the bytes.</li>
+<li><em>location</em>: where to store it; by default a random name with an
+extension that matches the detected type.</li>
+</ul>
+<pre><code class="language-crystal">uploader.upload(io)
+uploader.upload(io, filename: <span class="s">&quot;photo.jpg&quot;</span>, metadata: {<span class="s">&quot;album&quot;</span> <span class="o">=&gt;</span> <span class="s">&quot;trips&quot;</span>})</code></pre>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L100" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="upload(source:UploadedFile,*,location:String|Nil=nil,max_size:Int64|Nil=self.max_size):UploadedFile-instance-method">
+      <div class="signature">
+        
+        def <strong>upload</strong>(source : <a href="../Gemma/UploadedFile.html">UploadedFile</a>, *, location : String | Nil = <span class="n">nil</span>, max_size : Int64 | Nil = <span class="k">self</span>.max_size) : <a href="../Gemma/UploadedFile.html">UploadedFile</a>
+
+        <a class="method-permalink" href="#upload%28source%3AUploadedFile%2C%2A%2Clocation%3AString%7CNil%3Dnil%2Cmax_size%3AInt64%7CNil%3Dself.max_size%29%3AUploadedFile-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Copies <em>source</em> (a file on another storage) to this uploader's
+storage. Its bytes are analyzed again, as for any upload; only its
+original filename and custom fields carry over.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L116" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+    <div class="entry-detail" id="upload(part,*,location:String|Nil=nil,metadata:Hash(String,String)|Nil=nil,max_size:Int64|Nil=self.max_size):UploadedFile-instance-method">
+      <div class="signature">
+        
+        def <strong>upload</strong>(part, *, location : String | Nil = <span class="n">nil</span>, metadata : Hash(String, String) | Nil = <span class="n">nil</span>, max_size : Int64 | Nil = <span class="k">self</span>.max_size) : <a href="../Gemma/UploadedFile.html">UploadedFile</a>
+
+        <a class="method-permalink" href="#upload%28part%2C%2A%2Clocation%3AString%7CNil%3Dnil%2Cmetadata%3AHash%28String%2CString%29%7CNil%3Dnil%2Cmax_size%3AInt64%7CNil%3Dself.max_size%29%3AUploadedFile-instance-method">#</a>
+      </div>
+      
+        <div class="doc">
+          
+          <p>Uploads a multipart part: anything shaped like <code>Amber::Router::File</code>
+(<code>#file</code>, <code>#filename</code>, <code>#headers</code>). The client's original filename
+and <code>Content-Type</code> come from the part, not from the tempfile's name.</p>
+        </div>
+      
+      <br/>
+      <div>
+        
+          [<a href="https://github.com/crimson-knight/gemma/blob/a1dde3541672e8c0d0874696aad879ce7fa99a89/src/gemma/uploader.cr#L128" target="_blank">View source</a>]
+        
+      </div>
+    </div>
+  
+
+
+
+</div>
+
+</body>
+</html>
