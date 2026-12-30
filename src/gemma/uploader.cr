@@ -194,7 +194,7 @@ module Gemma
     end
 
     private def store_stream(file_contents : IO, storage_location : String, metadata : FileMetadata, body : SizeLimitedIO) : StoredFile
-      # A storage writes nothing at *storage_location* when its write raises (see
+      # A storage writes nothing at *storage_location* when reading raises (see
       # `Storage::Base#write_file`), so a `FileExceedsMaximumSizeError` needs no cleanup here.
       # Deleting by storage_location could remove a file another writer stored there
       # in the meantime.

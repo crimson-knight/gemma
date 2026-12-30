@@ -12,7 +12,8 @@ module CompileGuideExample
   end
 
   def self.programs
-    connection, storage, model, save = blocks("GRANT_INTEGRATION.md", 4)
+    # spec/readme_examples_spec.cr runs the last three, which find missing files.
+    connection, storage, model, save = blocks("GRANT_INTEGRATION.md", 7)
     uploader, validations = blocks("GRANT_COMPLETE_GUIDE.md", 2)
     # Use the integration guide's real model as context for the fragments.
     complete = model.sub("class User ", "class ValidatedUser ").sub(/  validates_.*\z/m, validations + "end\n")

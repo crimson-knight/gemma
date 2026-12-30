@@ -8,6 +8,7 @@ module SelectCiChecks
   JOBS = {
     "select" => "docs", "documents" => "docs",
     "specs" => "all", "examples" => "all", "minio" => "all",
+    "servers" => "all",
     "format" => "all", "lint" => "all", "naming" => "all",
     "floor" => "all", "mac" => "release"
   }.freeze

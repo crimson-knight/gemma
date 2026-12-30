@@ -109,6 +109,7 @@ authorized form and set a retention period for abandoned cache entries.
 | Save | Gemma promotes cached uploads inside the save transaction. Grant writes the attachment columns with the row. |
 | Commit | At the outer commit Gemma deletes its own temporary copies and superseded files, including intermediate versions saved within the transaction. |
 | Roll back | Gemma removes files promoted by the rolled-back saves. The previous row and its files survive. A rolled-back savepoint leaves earlier saves intact. |
+| Commit fails or its answer is lost | The database may have stored the row, so Gemma keeps the new file and the previous one, and logs the new file's storage and location. The draft is available for a retry. |
 | Destroy and commit | Gemma deletes the row's stored attachments. |
 
 Use attachment setters for imports as well as forms. For example, to

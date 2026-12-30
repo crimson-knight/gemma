@@ -7,17 +7,17 @@ private ROOT_DIRECTORY  = SnippetCompiler::REPOSITORY_ROOT
 # Compare warning locations as well as counts. Two warnings on one call
 # cannot compensate for a missing warning on another.
 private def check_previous_caller(output : String) : Nil
-  expected_by_line = Hash(Int32, String).new
+  expected_by_line = Hash(UInt32, String).new
   File.read(PREVIOUS_CALLER).lines.each_with_index do |line, index|
     if replacement = line.split("# => ", 2)[1]?
-      expected_by_line[index + 1] = replacement.strip
+      expected_by_line[index.to_u32 + 1] = replacement.strip
     end
   end
-  expected_by_line.size.should eq(263)
-  location = 0
+  expected_by_line.size.should eq(268)
+  location = 0_u32
   output.each_line do |line|
     if match = line.match(/before\.cr\.txt:(\d+):\d+/)
-      location = match[1].to_i
+      location = match[1].to_u32
     elsif line.starts_with?("Warning:")
       target = expected_by_line.delete(location) || fail("Unexpected warning at #{location}: #{line}")
       line.should contain("Warning: Deprecated")

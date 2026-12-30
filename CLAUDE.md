@@ -116,7 +116,7 @@ end
 
 Assignment caches the upload. The `around_save` callback promotes it and writes
 the column. The outermost commit retires replaced files and owned drafts.
-Rollback deletes the promoted file. Validators are `validates_attached_file_*_of` Grant rules.
+A certain rollback deletes the promoted file; after a failed COMMIT it stays. Validators are `validates_attached_file_*_of` Grant rules.
 
 ## Common Tasks and Solutions
 

@@ -178,6 +178,42 @@ jobs:
           GEMMA_S3_TEST_ACCESS_KEY: gemma-spec # secret-scan-gate:allow (local MinIO test credential)
           GEMMA_S3_TEST_SECRET_KEY: gemma-spec-secret # secret-scan-gate:allow (local MinIO test credential)
 
+  servers:
+    needs: select
+    if: *full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    services:
+      postgres:
+        image: postgres:17.12@sha256:87c8b42f423b45d5247e6aa8fdb2e7762fec164c68a50fe3eb07e7bfcaf4dbcf
+        env:
+          POSTGRES_USER: gemma
+          POSTGRES_PASSWORD: gemma-spec # secret-scan-gate:allow (local test credential)
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U gemma" --health-interval 2s --health-timeout 2s --health-retries 45
+      mysql:
+        image: mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+        env:
+          MYSQL_DATABASE: gemma
+          MYSQL_ROOT_PASSWORD: gemma-spec # secret-scan-gate:allow (local test credential)
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --protocol=tcp" --health-interval 2s --health-timeout 2s --health-retries 45
+    steps:
+      - *checkout
+      - *image
+      - *install
+      - name: Try two savers, lost connections and killed programs on each database
+        run: |
+          ruby scripts/ci_spec_parts.rb servers docker run --rm --network host -v "$PWD":/app \
+            -e GEMMA_PG_URL -e GEMMA_MYSQL_URL \
+            "$GEMMA_CI_IMAGE" crystal-alpha spec --error-on-warnings --junit_output=.cc/junit
+          ruby scripts/ci_spec_parts.rb servers verify
+        env:
+          GEMMA_PG_URL: postgres://gemma:gemma-spec@127.0.0.1:5432/gemma # secret-scan-gate:allow (local test credential)
+          GEMMA_MYSQL_URL: mysql://root:gemma-spec@127.0.0.1:3306/gemma # secret-scan-gate:allow (local test credential)
+
   format:
     needs: select
     if: *full
@@ -254,7 +290,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [select, documents, specs, examples, minio, format, lint, naming, floor, mac]
+    needs: [select, documents, specs, examples, minio, servers, format, lint, naming, floor, mac]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:

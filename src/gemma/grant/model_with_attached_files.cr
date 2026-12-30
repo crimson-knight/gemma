@@ -27,8 +27,9 @@ module Gemma
     # it again. Assigning caches the upload; `save` promotes it to the store
     # inside the save transaction and writes the column in the same statement. Replaced,
     # removed and cached files are deleted only after the save commits, and a
-    # promoted file is deleted again if the save rolls back (the whole
-    # transaction, or only the savepoint that held it). Setting the column
+    # promoted file is deleted again if the save is certain to be undone (the
+    # whole transaction, or only the savepoint that held it). When a COMMIT
+    # fails, the row may be stored, so both files stay. Setting the column
     # directly is refused at save: it would skip the checks assignment makes.
     module ModelWithAttachedFiles
       macro included
@@ -46,6 +47,24 @@ module Gemma
           \{% end %}
           watched
         end
+
+        # Remembers a block that raised: its files can go when it is undone.
+        # On MySQL each transaction starts with one SAVEPOINT more.
+        def self.transaction(options : ::Grant::Transaction::Options, & : -> T) : T? forall T
+          enclosing = ::Grant::Transaction.current_state_for?(transaction_adapter)
+          super(options) do
+            # COMMIT can fail on the way out of a return, after Grant has
+            # removed this state and exposed a different database's transaction.
+            current = ::Grant::Transaction.current_state_for?(transaction_adapter)
+            ::Gemma::Grant::ProtectAttachedFiles.mark_beginning(current, enclosing)
+            begin
+              yield
+            rescue error
+              ::Gemma::Grant::ProtectAttachedFiles.note_raising_block(current, enclosing)
+              raise error
+            end
+          end
+        end
       end
 
       # :nodoc:
@@ -60,13 +79,32 @@ module Gemma
         super
       end
 
+      # Whether the latest save undid what it wrote, or stopped before it wrote.
+      @[JSON::Field(ignore: true)]
+      @[YAML::Field(ignore: true)]
+      @_gemma_save_was_undone : Bool = false
+
+      # Saves the record as Grant does. Also answers `false`, with an error on
+      # `:base`, when a callback of the app handles the error that stopped the save:
+      # its row and files are undone by then.
+      # collar: none, undone_save_spec runs both answers of #save on every database.
+      def save(*, validate : Bool = true, skip_timestamps : Bool = false, context : (Symbol | Array(Symbol))? = nil) : Bool
+        @_gemma_save_was_undone = false
+        answer_of_grant = super(validate: validate, skip_timestamps: skip_timestamps, context: context)
+        answer = ProtectAttachedFiles.answer_of_save(answer_of_grant, @_gemma_save_was_undone)
+        errors << ::Grant::Error.new(:base, ProtectAttachedFiles::UNDONE) if answer != answer_of_grant
+        answer
+      end
+
       # Rebuilds the attachment baselines only after Grant finds the row.
+      # collar: none, commit_without_an_answer_spec checks reload across two databases.
       def reload : self
         # A second handle can reload an intermediate save before writing its
         # own version. Restore its pre-reload columns along with Grant's saves.
-        restore_record = __transaction_rollback_action if ::Grant::Transaction.current_state?
+        transaction = ::Grant::Transaction.current_state_for?(self.class.transaction_adapter)
+        restore_record = __transaction_rollback_action if transaction
         super
-        if restore_record
+        if transaction && restore_record
           undo_reload = Proc(Nil).new do
             restore_record.call
             {% for field in @type.instance_vars %}
@@ -80,8 +118,10 @@ module Gemma
               {% end %}
             {% end %}
           end
-          ::Grant::Transaction.enlist_record_rollback_action(undo_reload)
-          ProtectAttachedFiles.keep_undo_until_commit(undo_reload, Proc(Nil).new { })
+          # Grant's enlist helper targets the top of the fiber stack. Unlike
+          # save, reload can run with another database on top.
+          transaction.list_of_record_rollback_actions << undo_reload
+          ProtectAttachedFiles.keep_undo_until_commit(transaction, undo_reload, Proc(Nil).new { })
         end
         {% for field in @type.instance_vars %}
           {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
@@ -107,19 +147,23 @@ module Gemma
         end
       end
 
+      # collar: none, private around_save step; files_survive_stops_spec and spec/integration/servers run it through #save.
       private def save_with_attached_files(block : Proc(Nil)) : Nil
-        needs_check = false
+        @_gemma_save_was_undone = true
+        writes_every_column = !(self.class.partial_updates? && self.class.__partial_update_safe?)
+        needs_check = writes_every_column
         {% for field in @type.instance_vars %}
           {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
             needs_check ||= {{ field.name }}.has_changed?
           {% end %}
         {% end %}
         row = current_attachment_row if needs_check
+        writes_every_column = false unless row
         conflict = false
         {% for field in @type.instance_vars %}
           {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
             {% column = attachment[:column].id %}
-            if {{ field.name }}.has_changed?
+            if ProtectAttachedFiles.must_compare?({{ field.name }}.has_changed?, writes_every_column)
               matches = row && {{ field.name }}.matches_column?(row.{{ column }})
               unless ProtectAttachedFiles.can_promote?(new_record?, !!matches)
                 errors << ::Grant::Error.new(:{{ attachment[:field_name].id }}, ProtectAttachedFiles::CONFLICT)
@@ -129,23 +173,60 @@ module Gemma
           {% end %}
         {% end %}
         abort!(nil) if conflict
+        write_row_and_files(block)
+      end
 
-        list_of_undo_actions = [] of Proc(Nil)
+      # Copies the drafts, writes the row, and registers what undoes both.
+      # collar: none, private around_save step; files_survive_stops_spec and spec/integration/servers run it through #save.
+      private def write_row_and_files(block : Proc(Nil)) : Nil
+        list_of_undo_actions = [] of Proc(Bool, Nil)
         restore_record = __transaction_rollback_action
-        {% for field in @type.instance_vars %}
-          {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
-            _prepare_{{ field.name }}(list_of_undo_actions)
-          {% end %}
-        {% end %}
-        block.call
-        if around_halted?
-          list_of_undo_actions.reverse_each(&.call)
-        else
-          ProtectAttachedFiles.keep_undo_until_commit(restore_record, Proc(Nil).new { list_of_undo_actions.reverse_each(&.call) })
+        row_may_be_written = false
+        save_was_undone = true
+        finished = false
+        database_ended_transaction = false
+        transaction = ::Grant::Transaction.current_state_for?(self.class.transaction_adapter) || raise Gemma::Error.new("Expected the save to run in a transaction")
+        undo = Proc(Nil).new do
+          ending = ProtectAttachedFiles.ending_of(row_may_be_written, transaction.open?, transaction.gemma_block_raised?, transaction.gemma_was_open_until_then?, database_ended_transaction)
+          can_delete = ProtectAttachedFiles.can_delete_promoted?(ending)
+          list_of_undo_actions.reverse_each(&.call(can_delete))
         end
-      rescue error
-        list_of_undo_actions.try(&.reverse_each(&.call))
-        raise error
+        begin
+          {% for field in @type.instance_vars %}
+            {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+              _prepare_{{ field.name }}(list_of_undo_actions)
+            {% end %}
+          {% end %}
+          if list_of_undo_actions.empty?
+            # No savepoint: what Grant writes stands, also if the app handles an error.
+            save_was_undone = false
+            ProtectAttachedFiles.keep_undo_until_commit(transaction, restore_record, undo)
+            block.call
+          else
+            # A savepoint of its own: when the database confirms that it undid the
+            # row, the files can go, also if the app handles the error and commits.
+            self.class.transaction(requires_new: true) do
+              # An undone record is as new and as edited as before this save.
+              ::Grant::Transaction.enlist_record_rollback_action(restore_record)
+              ProtectAttachedFiles.keep_undo_until_commit(transaction, restore_record, undo)
+              row_may_be_written = true
+              block.call
+              raise ::Grant::Transaction::Rollback.new if around_halted?
+              finished = true
+            end
+            save_was_undone = !finished
+          end
+        rescue error
+          if row_may_be_written
+            database_ended_transaction = transaction.adapter.transaction_aborted?(transaction.raw_connection)
+          else
+            undo.call
+          end
+          raise error
+        ensure
+          # Last, because a callback may have saved this record once more.
+          @_gemma_save_was_undone = save_was_undone
+        end
       end
 
       # Locks the current row and performs the deletion in the same transaction.
@@ -171,9 +252,11 @@ module Gemma
         settle_deleted_files(row, restore_record)
       end
 
+      # collar: none, commit_without_an_answer_spec rolls back both delete paths.
       private def settle_deleted_files(row : self?, restore_record : Proc(Nil)) : Nil
         return unless destroyed?
-        ProtectAttachedFiles.keep_undo_until_commit(restore_record, Proc(Nil).new { })
+        transaction = ::Grant::Transaction.current_state_for?(self.class.transaction_adapter) || raise Gemma::Error.new("Expected the deletion to run in a transaction")
+        ProtectAttachedFiles.keep_undo_until_commit(transaction, restore_record, Proc(Nil).new { })
         ::Grant::Transaction.after_all_transactions_commit do
           {% for field in @type.instance_vars %}
             {% if field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
@@ -236,7 +319,7 @@ module Gemma
         support_previous_single_file_names({{ attachment_name }})
 
         after_find { {{ state }} }
-        private def _prepare_{{ state }}(list_of_undo_actions : Array(Proc(Nil))) : Nil
+        private def _prepare_{{ state }}(list_of_undo_actions : Array(Proc(Bool, Nil))) : Nil
           attachment = {{ state }}
           unless {{ column }}.to_json == attachment.expected_column.to_json
             abort!("{{ column }} was set directly; assign {{ attachment_name.id }} a file or a Gemma::TemporaryFileReference instead")
@@ -245,8 +328,8 @@ module Gemma
 
           entry = attachment.move_files_before_save({{ column }})
           self.{{ column }} = attachment.snapshot(entry.written)
-          list_of_undo_actions << Proc(Nil).new do
-            restored = attachment.restore_state_after_rollback(entry)
+          list_of_undo_actions << Proc(Bool, Nil).new do |can_delete_promoted_files|
+            restored = attachment.restore_state_after_rollback(entry, can_delete_promoted_files)
             if attachment.same?(@{{ state }})
               @{{ column }} = restored
             else
@@ -324,7 +407,7 @@ module Gemma
         support_previous_list_names({{ attachment_name }}, {{ collection_name }}, {{ plural }}, {{ name_of_one_file }}, {{ previous_singular.stringify }})
 
         after_find { {{ state }} }
-        private def _prepare_{{ state }}(list_of_undo_actions : Array(Proc(Nil))) : Nil
+        private def _prepare_{{ state }}(list_of_undo_actions : Array(Proc(Bool, Nil))) : Nil
           attachment = {{ state }}
           unless ({{ column }} || [] of Gemma::StoredFile).to_json == attachment.expected_column.to_json
             abort!("{{ column }} was set directly; use {{ collection_name }}=, add_{{ name_of_one_file }} or remove_{{ name_of_one_file }} instead")
@@ -333,8 +416,8 @@ module Gemma
 
           entry = attachment.move_files_before_save({{ column }} || [] of Gemma::StoredFile)
           self.{{ column }} = attachment.snapshot(entry.written)
-          list_of_undo_actions << Proc(Nil).new do
-            restored = attachment.restore_state_after_rollback(entry)
+          list_of_undo_actions << Proc(Bool, Nil).new do |can_delete_promoted_files|
+            restored = attachment.restore_state_after_rollback(entry, can_delete_promoted_files)
             if attachment.same?(@{{ state }})
               @{{ column }} = restored
             else

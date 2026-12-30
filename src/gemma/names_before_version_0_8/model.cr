@@ -86,12 +86,14 @@ module Gemma
     abstract class TrackedAttachment(T)
       @[Deprecated("Use `delete_replaced_files_after_commit` instead")]
       def commit_save : Nil
-        delete_replaced_files_after_commit
+        # The files wait for the commit when the caller's transaction is still open.
+        ::Grant::Transaction.after_all_transactions_commit { delete_replaced_files_after_commit }
       end
 
       @[Deprecated("Use `delete_all_files_after_record_is_deleted` instead")]
       def commit_destroy : Nil
-        delete_all_files_after_record_is_deleted
+        # The files wait for the commit when the caller's transaction is still open.
+        ::Grant::Transaction.after_all_transactions_commit { delete_all_files_after_record_is_deleted }
       end
 
       @[Deprecated("Use `has_changed?` instead")]
