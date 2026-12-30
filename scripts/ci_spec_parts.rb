@@ -9,7 +9,8 @@ module CiSpecParts
     "legacy" => %w[spec/names_before_version_0_8/compatibility_spec.cr],
     "guides" => %w[spec/readme_examples_spec.cr spec/probes/json_any_probe_spec.cr],
     "minio" => %w[spec/gemma/storage/s3_minio_spec.cr],
-    "servers" => %w[spec/integration/servers/two_savers_and_lost_connections_spec.cr]
+    "servers" => %w[spec/integration/servers/commit_without_an_answer_spec.cr
+                    spec/integration/servers/two_savers_and_lost_connections_spec.cr]
   }.freeze
   TIMES = File.join(__dir__, "ci_spec_times.json")
   PARTS = 2

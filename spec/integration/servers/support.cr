@@ -20,12 +20,14 @@ class PausingStorage < Gemma::Storage::Memory
 end
 
 # Stands between a program and its database server. On request it ends the
-# connection at COMMIT, before or after the server has carried it out.
+# connection at COMMIT, before or after the server has carried it out, or it
+# keeps the connection and holds the answer back.
 class CommitProxy
   enum Loss
     None
     Commit
     Answer
+    Silence
   end
 
   property next_loss = Loss::None
@@ -44,25 +46,30 @@ class CommitProxy
   private def connect(client : TCPSocket) : Nil
     server = TCPSocket.new(@server_host, @server_port)
     client.sync = server.sync = true
-    # Set once the server has the COMMIT whose answer must not come back.
-    is_muted = false
+    # What becomes of the server's answers once it has the chosen COMMIT.
+    loss = Loss::None
     spawn do
       forward(client, server) do |bytes|
-        next true if next_loss.none? || !String.new(bytes).includes?("COMMIT")
+        next bytes if next_loss.none? || !String.new(bytes).includes?("COMMIT")
         loss = next_loss
         @next_loss = Loss::None
-        is_muted = loss.answer?
+        bytes unless loss.commit?
       end
     end
-    spawn { forward(server, client) { !is_muted } }
+    spawn do
+      forward(server, client) do |bytes|
+        next bytes if loss.none?
+        Bytes.empty if loss.silence?
+      end
+    end
   end
 
-  # Copies bytes until one side closes or the block answers false.
-  private def forward(source : TCPSocket, target : TCPSocket, & : Bytes -> Bool) : Nil
+  # Copies what the block makes of the bytes, until one side closes or the block
+  # answers `nil`.
+  private def forward(source : TCPSocket, target : TCPSocket, & : Bytes -> Bytes?) : Nil
     buffer = Bytes.new(65_536)
     while (count = source.read(buffer)) > 0
-      bytes = buffer[0, count]
-      break unless yield bytes
+      break unless bytes = yield buffer[0, count]
       target.write(bytes)
     end
   rescue IO::Error
@@ -70,6 +77,33 @@ class CommitProxy
   ensure
     source.close
     target.close
+  end
+end
+
+# Fails one COMMIT of the next save, with the connection left open.
+module NextCommit
+  # Runs right before the COMMIT is sent, with its connection.
+  class_property before_it_is_sent : Proc(DB::Connection, Nil)?
+  # Raised in place of the answer, after the database has stored the row.
+  class_property error_after_it_is_stored : Exception?
+  # The connection that the chosen COMMIT used.
+  class_property connection : DB::Connection?
+
+  def self.send(connection : DB::Connection, & : -> DB::ExecResult) : DB::ExecResult
+    action, @@before_it_is_sent = @@before_it_is_sent, nil
+    error, @@error_after_it_is_stored = @@error_after_it_is_stored, nil
+    @@connection = connection if action || error
+    action.try(&.call(connection))
+    result = yield
+    raise error if error
+    result
+  end
+end
+
+abstract class DB::Statement
+  private def perform_exec_and_release(args : Enumerable) : ExecResult
+    return previous_def unless command == "COMMIT"
+    NextCommit.send(connection) { previous_def }
   end
 end
 

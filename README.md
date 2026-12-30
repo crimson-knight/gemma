@@ -17,7 +17,7 @@ This is a fork from [JetRockets](https://github.com/jetrockets/shrine.cr)
    dependencies:
      gemma:
        github: crimson-knight/gemma
-       commit: <verified full commit for Gemma 0.8.0>
+       commit: <verified full commit for Gemma 0.8.1>
    ```
 
 2. Run `minecart install`, review and commit `shard.lock`, then use
@@ -115,7 +115,7 @@ for one call.
 
 ### S3 storage
 
-Gemma 0.8.0 does not support temporary AWS session tokens or a choice of
+Gemma 0.8.1 does not support temporary AWS session tokens or a choice of
 minimum TLS version. HTTPS uses the system defaults without requiring TLS 1.3.
 Choose an HTTPS endpoint for production. An `http://` endpoint sends requests
 in cleartext without a separate opt-in.
@@ -255,8 +255,8 @@ What happens when:
 - **Saving** promotes the cached file inside the save transaction and
   writes the column in the same statement.
 - **After the outer transaction commits**, Gemma deletes replaced files,
-  removed files and temporary copies it owns. If the save rolls back, or a callback raises, the
-  promoted file is deleted and the stored one is kept.
+  removed files and temporary copies it owns. If the save is certain to be undone, the
+  promoted file is deleted and the stored one is kept. If the commit fails, both files stay.
 - **`remove_document(file)`, `remove_all_documents`, `user.remove_avatar`** change
   the record. Saved files remain until the outer commit.
 - **Destroying** deletes the stored files after the destroy commits.
@@ -304,8 +304,10 @@ storage:
 ```crystal
 attachment = Gemma::FileAttachment.new
 attachment.attach_new_upload(file)        # uploads to "temporary"
-attachment.store_permanently_and_delete_replaced_file # copies to "permanent", deletes a replaced file
+attachment.move_attached_file_to_permanent_storage # copies to "permanent"
 column_value = attachment.json_for_database_column
+# Save column_value in the row and commit. Then delete the file it replaced:
+attachment.store_permanently_and_delete_replaced_file
 
 attachment = Gemma::FileAttachment.load_from_database_column(column_value)
 attachment.attached_file.try(&.url)

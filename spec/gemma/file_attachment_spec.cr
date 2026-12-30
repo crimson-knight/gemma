@@ -62,6 +62,22 @@ describe Gemma::FileAttachment do
       previous_file.exists_in_storage?.should be_false
     end
 
+    it "leaves the replaced file until it is called, so the app can save its row first" do
+      attacher = Gemma::FileAttachment.new
+      attacher.attach_new_upload(fakeio("old"))
+      attacher.store_permanently_and_delete_replaced_file
+      previous_file = attacher.attached_file || fail("expected an attached file")
+
+      attacher.attach_new_upload(fakeio("new"))
+      attacher.move_attached_file_to_permanent_storage
+      row = attacher.json_for_database_column || fail("expected a file for the row")
+      previous_file.exists_in_storage?.should be_true
+
+      attacher.store_permanently_and_delete_replaced_file
+      previous_file.exists_in_storage?.should be_false
+      Gemma::StoredFile.from_json(row).open_for_reading(&.gets_to_end).should eq("new")
+    end
+
     it "keeps the file it would replace when the promotion fails" do
       attacher = Gemma::FileAttachment.new
       attacher.attach_new_upload(fakeio("old"))

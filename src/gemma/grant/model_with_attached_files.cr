@@ -27,8 +27,9 @@ module Gemma
     # it again. Assigning caches the upload; `save` promotes it to the store
     # inside the save transaction and writes the column in the same statement. Replaced,
     # removed and cached files are deleted only after the save commits, and a
-    # promoted file is deleted again if the save rolls back (the whole
-    # transaction, or only the savepoint that held it). Setting the column
+    # promoted file is deleted again if the save is certain to be undone (the
+    # whole transaction, or only the savepoint that held it). When a COMMIT
+    # fails, the row may be stored, so both files stay. Setting the column
     # directly is refused at save: it would skip the checks assignment makes.
     module ModelWithAttachedFiles
       macro included
@@ -45,6 +46,19 @@ module Gemma
             \{% end %}
           \{% end %}
           watched
+        end
+
+        # Remembers a block that raised: its files can go when it is undone.
+        def self.transaction(options : ::Grant::Transaction::Options, & : -> T) : T? forall T
+          enclosing = ::Grant::Transaction.current_state_for?(transaction_adapter)
+          super(options) do
+            begin
+              yield
+            rescue error
+              ::Gemma::Grant::ProtectAttachedFiles.note_raising_block(enclosing)
+              raise error
+            end
+          end
         end
       end
 
@@ -132,29 +146,49 @@ module Gemma
           {% end %}
         {% end %}
         abort!(nil) if conflict
+        write_row_and_files(block)
+      end
 
+      # Copies the drafts, writes the row, and registers what undoes both.
+      # collar: none, private around_save step; files_survive_stops_spec and spec/integration/servers run it through #save.
+      private def write_row_and_files(block : Proc(Nil)) : Nil
         list_of_undo_actions = [] of Proc(Bool, Nil)
         restore_record = __transaction_rollback_action
-        {% for field in @type.instance_vars %}
-          {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
-            _prepare_{{ field.name }}(list_of_undo_actions)
-          {% end %}
-        {% end %}
-        block.call
-        if around_halted?
-          list_of_undo_actions.reverse_each(&.call(true))
-        else
-          connection = ::Grant::Transaction.current_state?.try(&.raw_connection)
-          undo = Proc(Nil).new do
-            can_delete = ProtectAttachedFiles.can_delete_promoted?(connection.nil? || connection.closed?)
-            list_of_undo_actions.reverse_each(&.call(can_delete))
-          end
-          ProtectAttachedFiles.keep_undo_until_commit(restore_record, undo)
+        row_may_be_written = false
+        database_ended_transaction = false
+        transaction = ::Grant::Transaction.current_state? || raise Gemma::Error.new("Expected the save to run in a transaction")
+        undo = Proc(Nil).new do
+          ending = ProtectAttachedFiles.ending_of(row_may_be_written, transaction.open?, transaction.gemma_block_raised?, database_ended_transaction)
+          can_delete = ProtectAttachedFiles.can_delete_promoted?(ending)
+          list_of_undo_actions.reverse_each(&.call(can_delete))
         end
-      rescue error
-        # The save has sent no COMMIT yet, so its row is certain to be rolled back.
-        list_of_undo_actions.try(&.reverse_each(&.call(true)))
-        raise error
+        begin
+          {% for field in @type.instance_vars %}
+            {% if attachment = field.annotation(::Gemma::Grant::TrackAttachedColumn) %}
+              _prepare_{{ field.name }}(list_of_undo_actions)
+            {% end %}
+          {% end %}
+          if list_of_undo_actions.empty?
+            ProtectAttachedFiles.keep_undo_until_commit(restore_record, undo)
+            block.call
+          else
+            # A savepoint of its own: when the database confirms that it undid the
+            # row, the files can go, also if the app handles the error and commits.
+            self.class.transaction(requires_new: true) do
+              ProtectAttachedFiles.keep_undo_until_commit(restore_record, undo)
+              row_may_be_written = true
+              block.call
+              raise ::Grant::Transaction::Rollback.new if around_halted?
+            end
+          end
+        rescue error
+          if row_may_be_written
+            database_ended_transaction = transaction.adapter.transaction_aborted?(transaction.raw_connection)
+          else
+            undo.call
+          end
+          raise error
+        end
       end
 
       # Locks the current row and performs the deletion in the same transaction.

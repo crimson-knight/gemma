@@ -60,3 +60,23 @@ describe "README" do
     SnippetCompiler.check(readme_program(blocks)).should_succeed
   end
 end
+
+describe "GRANT_INTEGRATION.md" do
+  it "connects SQLite so that a commit is on the disk before a replaced file goes" do
+    guide = File.read(File.join(SnippetCompiler::REPOSITORY_ROOT, "GRANT_INTEGRATION.md"))
+    connection = guide.match!(/^```crystal\n(.*?)^```/m)[1]
+    with_file_system_storages do |folder|
+      result = SnippetCompiler.run(<<-CRYSTAL)
+        require "file_utils"
+        Dir.mkdir_p(File.join(#{folder.inspect}, "db"))
+        Dir.cd(#{folder.inspect})
+        #{connection}
+        primary = Grant::Connections["primary"] || raise "Expected a connection named primary"
+        puts "synchronous is \#{primary[:writer].open { |database| database.scalar("PRAGMA synchronous") }}"
+        CRYSTAL
+      # SQLite answers 1 for "normal" and 2 for "full".
+      result.output.should contain("synchronous is 2")
+      result.exit_code.should eq(0)
+    end
+  end
+end

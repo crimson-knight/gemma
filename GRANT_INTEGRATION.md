@@ -8,7 +8,7 @@ SQLite engine included in Grant 0.32.6.
 dependencies:
   gemma:
     github: crimson-knight/gemma
-    commit: <verified full commit for Gemma 0.8.0>
+    commit: <verified full commit for Gemma 0.8.1>
   grant:
     github: crimson-knight/grant
     commit: 2d187a4f2e6a9daa7664a34aa90c6786dc3f46b2 # v0.32.6
@@ -29,9 +29,16 @@ require "grant/adapter/sqlite/grant_engine"
 
 Grant::Connections << Grant::Adapter::Sqlite.new(
   name: "primary",
-  url: "sqlite3:./db/development.db"
+  url: "sqlite3:./db/development.db",
+  pragmas: {synchronous: "full"}
 )
 ```
+
+Set `synchronous: "full"` in every SQLite app that keeps files, also in the
+registration Amber generated. With Grant's default, `"normal"`, a power cut can
+undo the newest commits. Gemma may already have deleted the file such a commit
+replaced, so the row would name a missing file again. With `"full"`, each commit
+is on the disk before Gemma deletes anything. Saves take a little longer.
 
 Configure Gemma at startup, for example in `config/initializers/gemma.cr`.
 Keep temporary and permanent files in separate directories.
@@ -109,6 +116,16 @@ At app start and daily, call `Gemma.delete_temporary_files_older_than(2.days)` o
 temporary Memory or FileSystem storage. Choose an age longer than a form
 can stay open. S3 serves only recognized PNG, JPEG, GIF and WebP inline.
 All other files download as `application/octet-stream`.
+
+When Gemma cannot tell whether the database stored a row, it keeps the new file
+and logs a warning with its storage and location. Nothing removes such extra
+files from permanent storage today. Before you delete one, check that no row
+names its location.
+
+On MySQL, keep schema changes such as `ALTER TABLE` out of a transaction that
+saves files. MySQL commits the transaction at that point. If your code raises an
+error afterward, Gemma takes the save for undone and deletes the new file,
+although its row is stored.
 
 To run the same workflow from the Gemma checkout, use
 `crystal-alpha run examples/grant_usage.cr`. It creates its own in-memory

@@ -1,9 +1,10 @@
 require "./spec_helper"
 
 # One save, taken through its real order of moves. After every move the program
-# may stop, the power may fail, the connection may be lost, the storage or the
-# database may refuse, or a second saver may save the same record. The choices
-# come from `Gemma::Grant::ProtectAttachedFiles`, which the running code asks too.
+# may stop, the power may fail, the connection may be lost, COMMIT may fail with
+# its connection open, the storage or the database may refuse, or a second saver
+# may save the same record. The choices come from
+# `Gemma::Grant::ProtectAttachedFiles`, which the running code asks too.
 module SaveStopsAnywhere
   extend self
 
@@ -60,15 +61,49 @@ module SaveStopsAnywhere
     ProgramStops
     PowerFails
     ConnectionIsLost
+    AnswerTimesOut
+    CommitArrivesLate
+    ClientFailsAfterCommit
+    DatabaseRefusesCommit
+    DatabaseEndsTransaction
+    BlockRaises
+    AppHandlesTheError
     StorageRefuses
     DatabaseRefuses
     SecondSaverSaves
     SaverTriesAgain
   end
 
+  # Why a save is undone.
+  enum Reason
+    None
+    RowWasNotWritten
+    SavepointWasUndone
+    BlockRaised
+    DatabaseEndedTransaction
+    ConnectionWasLost
+    AnswerTimedOut
+    CommitIsLate
+    ClientFailed
+    CommitWasRefused
+
+    # The program learns the same from each of these: COMMIT failed.
+    def commit_failed? : Bool
+      self >= Reason::ConnectionWasLost
+    end
+  end
+
   enum Fault
     None
     DeleteWhenAnswerIsLost
+    DeleteWhenAnswerTimesOut
+    DeleteWhenCommitIsLate
+    DeleteWhenClientFails
+    TakeARefusalForSuccess
+    DeleteBeforeTheRowIsUndone
+    KeepWhenSavepointIsUndone
+    KeepWhenBlockRaised
+    KeepWhenDatabaseEndedTransaction
     SkipFlush
     CompareOnlyEditedColumns
     SkipComparison
@@ -76,8 +111,20 @@ module SaveStopsAnywhere
     CommitBeforeCopyIsComplete
     DeleteReplacedFileBeforeCommit
     DeleteDraftBeforeCommit
-    KeepFileAfterKnownRollback
     CommitOnlyInMemory
+
+    # The one reason for which this fault takes the wrong decision.
+    def wrong_about : Reason?
+      case self
+      when .delete_when_answer_is_lost?           then Reason::ConnectionWasLost
+      when .delete_when_answer_times_out?         then Reason::AnswerTimedOut
+      when .delete_when_commit_is_late?           then Reason::CommitIsLate
+      when .delete_when_client_fails?             then Reason::ClientFailed
+      when .keep_when_savepoint_is_undone?        then Reason::SavepointWasUndone
+      when .keep_when_block_raised?               then Reason::BlockRaised
+      when .keep_when_database_ended_transaction? then Reason::DatabaseEndedTransaction
+      end
+    end
   end
 
   record Facts,
@@ -96,7 +143,9 @@ module SaveStopsAnywhere
     own : UInt8 = FIRST,
     row_locked : Bool = false,
     running : Bool = true,
-    connection_is_lost : Bool = false,
+    reason : Reason = Reason::None,
+    # The server has a COMMIT that nobody waits for any more.
+    commit_is_on_its_way : Bool = false,
     may_have_leftovers : Bool = false,
     disturbed : Bool = false,
     second_saver_waits : Bool = true,
@@ -193,40 +242,62 @@ module SaveStopsAnywhere
   end
 
   private def undo(facts : Facts, fault : Fault) : Facts
-    lost = facts.connection_is_lost && !fault.delete_when_answer_is_lost?
-    leftovers = facts.may_have_leftovers || facts.connection_is_lost
-    facts = facts.copy_with(step: Step::Undone, row_locked: false, may_have_leftovers: leftovers)
-    return facts if fault.keep_file_after_known_rollback?
-    RULES.can_delete_promoted?(lost) ? facts.without(facts.own) : facts
+    reason = facts.reason
+    ending = RULES.ending_of(!reason.row_was_not_written?, reason.savepoint_was_undone?, reason.block_raised?, reason.database_ended_transaction?)
+    can_delete = RULES.can_delete_promoted?(ending)
+    can_delete = !can_delete if fault.wrong_about == reason
+    facts = delete_replaced(facts) if fault.take_a_refusal_for_success? && reason.commit_was_refused?
+    leftovers = facts.may_have_leftovers || reason.commit_failed?
+    facts = facts.copy_with(step: Step::Undone, row_locked: facts.commit_is_on_its_way, may_have_leftovers: leftovers)
+    can_delete ? facts.without(facts.own) : facts
   end
 
   # What else can happen after a move. `nil` when it cannot happen here.
-  def interrupt(facts : Facts, event : Event) : Facts?
+  def interrupt(facts : Facts, event : Event, fault : Fault) : Facts?
     case event
     when .second_saver_saves? then second_save(facts)
     when .power_fails?
       return if facts.partial == NONE && facts.in_memory == NONE && !facts.running && facts.row_file == facts.row_file_on_disk
-      facts.copy_with(running: false, row_locked: false, partial: NONE, in_memory: NONE, row_file: facts.row_file_on_disk, disturbed: true, second_saver_waits: false)
+      facts.copy_with(running: false, row_locked: false, partial: NONE, in_memory: NONE, row_file: facts.row_file_on_disk, commit_is_on_its_way: false, disturbed: true, second_saver_waits: false)
     when .program_stops?
       return if !facts.running
-      facts.copy_with(running: false, row_locked: false, disturbed: true)
+      facts.copy_with(running: false, row_locked: facts.commit_is_on_its_way, disturbed: true)
     when .connection_is_lost?
-      return if !facts.running || facts.ended? || facts.step.undo? || facts.connection_is_lost
-      # Only COMMIT leaves the outcome open. An earlier loss ends the save in
-      # its own `rescue`, where the row is certain to be rolled back.
-      open_outcome = facts.step.send_commit? || facts.step.hear_answer?
-      return if facts.step > Step::HearAnswer
-      facts.copy_with(connection_is_lost: open_outcome, row_locked: false, disturbed: true, step: Step::Undo)
+      return if !facts.running || facts.step > Step::HearAnswer
+      undo_because(facts, facts.step < Step::WriteRow ? Reason::RowWasNotWritten : Reason::ConnectionWasLost)
+    when .answer_times_out?
+      return if !facts.running
+      return undo_because(facts, :answer_timed_out) if facts.step.hear_answer?
+      undo_because(facts, :commit_is_late).copy_with(commit_is_on_its_way: true, row_locked: true) if facts.step.send_commit?
+    when .commit_arrives_late?
+      return unless facts.commit_is_on_its_way
+      commit(facts, fault).copy_with(commit_is_on_its_way: false, step: facts.step)
+    when .client_fails_after_commit?
+      undo_because(facts, :client_failed) if facts.running && facts.step.hear_answer?
     when .database_refuses?
-      return if !facts.running || !facts.step.in?(Step::WriteRow, Step::SendCommit)
-      facts.copy_with(row_locked: false, disturbed: true, step: Step::Undo)
+      undo_because(facts, :savepoint_was_undone) if facts.running && facts.step.write_row?
+    when .database_refuses_commit?
+      undo_because(facts, :commit_was_refused) if facts.running && facts.step.send_commit?
+    when .database_ends_transaction?
+      undo_because(facts, :database_ended_transaction) if facts.running && facts.step.write_row?
+    when .block_raises?
+      undo_because(facts, :block_raised) if facts.running && facts.step.send_commit?
+    when .app_handles_the_error?
+      # A step after the row's write raised, and the app goes on to COMMIT.
+      return if !facts.running || !facts.step.send_commit?
+      return facts.without(facts.own).copy_with(disturbed: true) if fault.delete_before_the_row_is_undone?
+      undo_because(facts, :savepoint_was_undone)
     when .storage_refuses? then storage_refuses(facts)
     when .saver_tries_again?
-      return if !facts.running || !facts.step.undone? || facts.own == RETRY || !facts.change.uploads?
+      return if !facts.running || facts.commit_is_on_its_way || !facts.step.undone? || facts.own == RETRY || !facts.change.uploads?
       # A new record has no row to compare with, so its saver starts over.
       return if facts.change.create? && facts.row_exists
-      facts.copy_with(own: RETRY, connection_is_lost: false, step: Step::CompareWithRow)
+      facts.copy_with(own: RETRY, reason: Reason::None, step: Step::CompareWithRow)
     end
+  end
+
+  private def undo_because(facts : Facts, reason : Reason) : Facts
+    facts.copy_with(reason: reason, row_locked: false, disturbed: true, step: Step::Undo)
   end
 
   private def storage_refuses(facts : Facts) : Facts?
@@ -240,7 +311,7 @@ module SaveStopsAnywhere
       facts.copy_with(may_have_leftovers: true, row_locked: false, disturbed: true, step: Step::Undone)
     when .delete_replaced_file? then facts.copy_with(may_have_leftovers: true, step: Step::DeleteDraft)
     when .delete_draft?         then facts.copy_with(may_have_leftovers: true, step: Step::Stored)
-    when .undo?                 then facts.copy_with(may_have_leftovers: true, row_locked: false, step: Step::Undone)
+    when .undo?                 then facts.copy_with(may_have_leftovers: true, row_locked: facts.commit_is_on_its_way, step: Step::Undone)
     end
   end
 
@@ -264,6 +335,27 @@ module SaveStopsAnywhere
     NO_EXCESS if !facts.may_have_leftovers && facts.everything != facts.row_file
   end
 
+  # What each planted fault breaks first.
+  BROKEN_RULES = {
+    Fault::DeleteWhenAnswerIsLost           => EXISTS,
+    Fault::DeleteWhenAnswerTimesOut         => EXISTS,
+    Fault::DeleteWhenCommitIsLate           => EXISTS,
+    Fault::DeleteWhenClientFails            => EXISTS,
+    Fault::TakeARefusalForSuccess           => EXISTS,
+    Fault::DeleteBeforeTheRowIsUndone       => EXISTS,
+    Fault::KeepWhenSavepointIsUndone        => NO_EXCESS,
+    Fault::KeepWhenBlockRaised              => NO_EXCESS,
+    Fault::KeepWhenDatabaseEndedTransaction => NO_EXCESS,
+    Fault::SkipFlush                        => EXISTS,
+    Fault::CompareOnlyEditedColumns         => EXISTS,
+    Fault::SkipComparison                   => ONE_WINS,
+    Fault::ReleaseRowAfterComparison        => ONE_WINS,
+    Fault::CommitBeforeCopyIsComplete       => EXISTS,
+    Fault::DeleteReplacedFileBeforeCommit   => EXISTS,
+    Fault::DeleteDraftBeforeCommit          => DRAFT,
+    Fault::CommitOnlyInMemory               => EXISTS,
+  }
+
   record Tally, states : UInt32, moves : UInt32, leftovers : UInt32, seconds : Float64
 
   # Visits every reachable state. Returns the broken rule with the way to it, or
@@ -282,7 +374,7 @@ module SaveStopsAnywhere
       steps << facts.step
       leftovers += 1 if (facts.everything & ~facts.row_file) != NONE && (!facts.running || facts.ended?)
       following = Event.values.compact_map do |event|
-        next unless result = interrupt(facts, event)
+        next unless result = interrupt(facts, event, fault)
         events << event
         {event.to_s, result}
       end
@@ -305,6 +397,10 @@ module SaveStopsAnywhere
 end
 
 describe SaveStopsAnywhere do
+  it "has an expected answer for every planted fault" do
+    SaveStopsAnywhere::BROKEN_RULES.keys.sort!.should eq(SaveStopsAnywhere::Fault.values.reject(&.none?))
+  end
+
   it "keeps every rule whatever stops the save and whenever" do
     tally = SaveStopsAnywhere.walk(:none)
     fail "#{tally[0]} Broken after: #{tally[1]}" unless tally.is_a?(SaveStopsAnywhere::Tally)
@@ -312,18 +408,7 @@ describe SaveStopsAnywhere do
     tally.leftovers.should be > 0
   end
 
-  {
-    SaveStopsAnywhere::Fault::DeleteWhenAnswerIsLost         => SaveStopsAnywhere::EXISTS,
-    SaveStopsAnywhere::Fault::SkipFlush                      => SaveStopsAnywhere::EXISTS,
-    SaveStopsAnywhere::Fault::CompareOnlyEditedColumns       => SaveStopsAnywhere::EXISTS,
-    SaveStopsAnywhere::Fault::SkipComparison                 => SaveStopsAnywhere::ONE_WINS,
-    SaveStopsAnywhere::Fault::ReleaseRowAfterComparison      => SaveStopsAnywhere::ONE_WINS,
-    SaveStopsAnywhere::Fault::CommitBeforeCopyIsComplete     => SaveStopsAnywhere::EXISTS,
-    SaveStopsAnywhere::Fault::DeleteReplacedFileBeforeCommit => SaveStopsAnywhere::EXISTS,
-    SaveStopsAnywhere::Fault::DeleteDraftBeforeCommit        => SaveStopsAnywhere::DRAFT,
-    SaveStopsAnywhere::Fault::KeepFileAfterKnownRollback     => SaveStopsAnywhere::NO_EXCESS,
-    SaveStopsAnywhere::Fault::CommitOnlyInMemory             => SaveStopsAnywhere::EXISTS,
-  }.each do |fault, rule|
+  SaveStopsAnywhere::BROKEN_RULES.each do |fault, rule|
     it "names the rule that #{fault} breaks" do
       result = SaveStopsAnywhere.walk(fault)
       fail "Expected a broken rule" unless result.is_a?({String, String})

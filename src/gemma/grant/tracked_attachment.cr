@@ -29,10 +29,10 @@ module Gemma
     # and records a `RecordedSave`; Gemma registers a rollback callback for that entry with
     # the transaction, so a rollback (of the whole transaction, or of only
     # the savepoint that held the save) deletes exactly the files that save
-    # promoted. When the transaction commits, the files the last save
-    # replaced or removed, files earlier saves promoted and the last one
-    # replaced, and every cached copy are deleted. Nothing is deleted before
-    # a commit.
+    # promoted, once the row is certain not to name them. When the
+    # transaction commits, the files the last save replaced or removed,
+    # files earlier saves promoted and the last one replaced, and every
+    # cached copy are deleted. Nothing is deleted before a commit.
     # :nodoc:
     abstract class TrackedAttachment(T)
       # The column value the committed row holds.
@@ -107,7 +107,7 @@ module Gemma
         entry
       end
 
-      # Undoes one save: deletes the files it promoted and points their
+      # Undoes one save: deletes the files it promoted, if allowed, and points their
       # attachers back at the cached copies, so a later save promotes them
       # again. Returns the column value the row holds once this save is
       # was_rolled_back: what the last save still standing wrote, or the committed
@@ -118,10 +118,10 @@ module Gemma
       # The attachment keeps its assignments (a new file, or a removal) and
       # is marked changed, so the next save writes them again.
       #
-      # *can_delete_promoted_files* is false when the outcome of the COMMIT is
-      # unknown. The promoted files then stay, since the row may name them.
+      # The promoted files stay unless *can_delete_promoted_files* says that the
+      # row is certain not to name them.
       # collar: none, internal rollback step; files_survive_stops_spec and spec/integration/servers run both outcomes through #save.
-      def restore_state_after_rollback(entry : RecordedSave(T), can_delete_promoted_files : Bool = true) : T
+      def restore_state_after_rollback(entry : RecordedSave(T), can_delete_promoted_files : Bool = false) : T
         unless entry.was_rolled_back?
           entry.was_rolled_back = true
           @list_of_recorded_saves.delete(entry)
@@ -134,7 +134,7 @@ module Gemma
             if can_delete_promoted_files
               delete_after_failure(promoted)
             else
-              Gemma::Log.warn { "kept #{promoted.storage_name}:#{promoted.storage_location}: the connection was lost, so its row may be committed" }
+              Gemma::Log.warn { "kept #{promoted.storage_name}:#{promoted.storage_location}: nothing confirmed that its row was undone, so the row may name it" }
             end
           end
           @has_changed = true

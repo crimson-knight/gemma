@@ -128,7 +128,9 @@ module Gemma
       end
     end
 
-    # Stores a new upload and deletes the permanent file it replaced.
+    # Stores a new upload and deletes the permanent file it replaced, at once.
+    # To keep that file until a database row names the new one, call
+    # `move_attached_file_to_permanent_storage`, save the row, then call this.
     def store_permanently_and_delete_replaced_file : Nil
       move_attached_file_to_permanent_storage if has_attached_file_changed? && is_file_in_temporary_storage?
       @list_of_replaced_files.reject! do |file|

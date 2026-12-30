@@ -1,70 +1,6 @@
-require "./support"
-
-# The same saves on every database Grant supports. SQLite always runs. The
-# servers are compiled in when their address is set:
-#
-#   GEMMA_PG_URL=postgres://gemma@127.0.0.1:5432/gemma \
-#   GEMMA_MYSQL_URL="mysql://root:gemma-spec@127.0.0.1:3306/gemma" \
-#     crystal-alpha spec spec/integration/servers
-#
-# The MySQL user has to read performance_schema.data_lock_waits.
-SERVER_SPEC_DATABASE_PATH = ENV["GEMMA_STOPPED_SAVE_SQLITE"]? || File.join(Dir.tempdir, "gemma-servers-#{Process.pid}.db")
-Grant::Connections << Grant::Adapter::Sqlite.new(name: "local_file", url: "sqlite3:#{SERVER_SPEC_DATABASE_PATH}")
-define_listings("LocalFile", local_file)
-SaveInAnotherProgram.perform(LocalFileListing) if ENV[SaveInAnotherProgram::DATABASE]? == "local_file"
-
-{% if env("GEMMA_PG_URL") %}
-  require "grant/adapter/pg"
-
-  POSTGRES_URI   = URI.parse(ENV["GEMMA_PG_URL"])
-  POSTGRES_PROXY = CommitProxy.new(POSTGRES_URI.host || "127.0.0.1", (POSTGRES_URI.port || 5432).to_u16)
-  Grant::Connections << Grant::Adapter::Pg.new(name: "postgres", url: POSTGRES_URI.to_s)
-  # Without prepared statements each COMMIT passes the proxy as text.
-  Grant::Connections << Grant::Adapter::Pg.new(name: "postgres_lossy", url: address_through_proxy(POSTGRES_URI, POSTGRES_PROXY, "sslmode=disable&prepared_statements=false"))
-  define_listings("Postgres", postgres)
-  SaveInAnotherProgram.perform(PostgresListing) if ENV[SaveInAnotherProgram::DATABASE]? == "postgres"
-  define_listings("LossyPostgres", postgres_lossy, postgres)
-{% end %}
-
-{% if env("GEMMA_MYSQL_URL") %}
-  require "grant/adapter/mysql"
-
-  MYSQL_URI   = URI.parse(ENV["GEMMA_MYSQL_URL"])
-  MYSQL_PROXY = CommitProxy.new(MYSQL_URI.host || "127.0.0.1", (MYSQL_URI.port || 3306).to_u16)
-  Grant::Connections << Grant::Adapter::Mysql.new(name: "mysql", url: MYSQL_URI.to_s)
-  Grant::Connections << Grant::Adapter::Mysql.new(name: "mysql_lossy", url: address_through_proxy(MYSQL_URI, MYSQL_PROXY, "ssl-mode=disabled"))
-  define_listings("Mysql", mysql)
-  SaveInAnotherProgram.perform(MysqlListing) if ENV[SaveInAnotherProgram::DATABASE]? == "mysql"
-  define_listings("LossyMysql", mysql_lossy, mysql)
-{% end %}
-
-private def address_through_proxy(address : URI, proxy : CommitProxy, options : String) : String
-  through_proxy = address.dup
-  through_proxy.host = "127.0.0.1"
-  through_proxy.port = proxy.port.to_i32
-  through_proxy.query = options
-  through_proxy.to_s
-end
+require "./databases"
 
 private CONFLICT = "was changed by someone else; reload and try again"
-
-private def make_table(model : Grant::Base.class, columns : String) : Nil
-  model.adapter.open do |connection|
-    connection.exec "DROP TABLE IF EXISTS #{model.table_name}"
-    connection.exec "CREATE TABLE #{model.table_name} (#{columns})"
-  end
-end
-
-private def content_of(file : Gemma::StoredFile?) : String
-  file && file.exists_in_storage? ? file.open_for_reading(&.gets_to_end) : "(missing)"
-end
-
-private def saved_listing(model : T.class) : T forall T
-  listing = model.new(title: "first")
-  listing.cover = IO::Memory.new("original")
-  listing.save!
-  listing
-end
 
 private def pausing_storage : PausingStorage
   storage = PausingStorage.new
@@ -173,12 +109,47 @@ private def every_column_save_is_refused(model : T.class) : Nil forall T
   row.title.should eq("first")
 end
 
-private def lost_answer_keeps_the_file(lossy_model : T.class, model : U.class, proxy : CommitProxy) : Nil forall T, U
+# The other order: the title is stored first, and then a stale file save. Grant
+# writes the title that the second saver loaded, which is what the setting asks for.
+private def every_column_file_save_after_a_title_save(model : T.class) : Nil forall T
+  storage = pausing_storage
+  listing = saved_listing(model)
+  stale = model.find!(listing.id)
+  other = model.find!(listing.id)
+  other.title = "renamed"
+  other.save.should be_true
+  stale.cover = IO::Memory.new("replacement")
+
+  stale.save.should be_true
+  row = model.find!(listing.id)
+  content_of(row.cover).should eq("replacement")
+  row.title.should eq("first")
+  storage.contents_by_storage_location.size.should eq(1)
+end
+
+# Each saver writes only what it edited, so both edits are stored.
+private def separate_edits_are_both_stored(model : T.class, *, title_first : Bool) : Nil forall T
+  storage = pausing_storage
+  listing = saved_listing(model)
+  for_title = model.find!(listing.id)
+  for_file = model.find!(listing.id)
+  for_title.title = "renamed"
+  for_file.cover = IO::Memory.new("replacement")
+
+  list_of_savers = title_first ? [for_title, for_file] : [for_file, for_title]
+  list_of_savers.map(&.save).should eq([true, true])
+  row = model.find!(listing.id)
+  {row.title, content_of(row.cover)}.should eq({"renamed", "replacement"})
+  storage.contents_by_storage_location.size.should eq(1)
+end
+
+private def missing_answer_keeps_the_file(lossy_model : T.class, model : U.class, proxy : CommitProxy, loss : CommitProxy::Loss) : Nil forall T, U
   storage = pausing_storage
   listing = saved_listing(model)
   record = lossy_model.find!(listing.id)
   record.cover = IO::Memory.new("replacement")
-  proxy.next_loss = :answer
+  proxy.next_loss = loss
+  NextCommit.before_it_is_sent = ->(connection : DB::Connection) { wait_for_answers_at_most(connection, 200.milliseconds) } if loss.silence?
   expect_raises(Grant::ConnectionFailed, /\ACould not connect to the database\z/) { record.save }
   proxy.next_loss.none?.should be_true
 
@@ -223,6 +194,18 @@ private macro examples_for_every_database(prefix, database)
     every_column_save_is_refused({{ prefix.id }}EveryColumnListing)
   end
 
+  it "stores the file of an every-column save after a title save, with the title that saver had" do
+    every_column_file_save_after_a_title_save({{ prefix.id }}EveryColumnListing)
+  end
+
+  it "stores a title and then a file from two savers with partial updates" do
+    separate_edits_are_both_stored({{ prefix.id }}Listing, title_first: true)
+  end
+
+  it "stores a file and then a title from two savers with partial updates" do
+    separate_edits_are_both_stored({{ prefix.id }}Listing, title_first: false)
+  end
+
   it "keeps the old file when the program is killed after the copy" do
     found = killed_save({{ prefix.id }}Listing, {{ database }}, "copied")
     found.cover.should eq("original")
@@ -242,7 +225,11 @@ private macro examples_for_a_server(prefix, proxy, waiting_query)
   end
 
   it "keeps the new file when the answer to COMMIT is lost" do
-    lost_answer_keeps_the_file(Lossy{{ prefix.id }}Listing, {{ prefix.id }}Listing, {{ proxy }})
+    missing_answer_keeps_the_file(Lossy{{ prefix.id }}Listing, {{ prefix.id }}Listing, {{ proxy }}, :answer)
+  end
+
+  it "keeps the new file when the driver stops waiting for the answer to COMMIT" do
+    missing_answer_keeps_the_file(Lossy{{ prefix.id }}Listing, {{ prefix.id }}Listing, {{ proxy }}, :silence)
   end
 
   it "saves on the next try when the COMMIT never arrived" do
@@ -259,10 +246,7 @@ describe "two savers, lost connections and killed programs" do
       make_table(LocalFileListing, "id INTEGER PRIMARY KEY, title TEXT, cover_data TEXT")
     end
 
-    after_all do
-      ENV.delete("GEMMA_STOPPED_SAVE_SQLITE")
-      {"", "-wal", "-shm"}.each { |suffix| File.delete?(SERVER_SPEC_DATABASE_PATH + suffix) }
-    end
+    after_all { ENV.delete("GEMMA_STOPPED_SAVE_SQLITE") }
 
     examples_for_every_database("LocalFile", "local_file")
 

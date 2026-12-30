@@ -231,6 +231,30 @@ tracked.changed? # => has_changed?
 tracked.commit_save # => delete_replaced_files_after_commit
 tracked.commit_destroy # => delete_all_files_after_record_is_deleted
 
+undone = Gemma::Grant::TrackedAttachedFile.new(Gemma::FileAttachment.new, nil)
+undone.attach_form_value(contents)
+undone_entry = undone.prepare_save(nil) # => move_files_before_save
+undone_file = undone_entry.written || raise "expected a stored file"
+undone.undo(undone_entry) # => restore_state_after_rollback
+raise "undo deleted a file the row may name" unless undone_file.exists_in_storage?
+
+saved = Gemma::Grant::TrackedAttachedFile.new(Gemma::FileAttachment.new, nil)
+saved.attach_form_value(contents)
+saved_entry = saved.prepare_save(nil) # => move_files_before_save
+draft = saved_entry.list_of_temporary_files.first
+BeforeModel.transaction do
+  saved.commit_save # => delete_replaced_files_after_commit
+  raise "commit_save deleted before the commit" unless draft.exists_in_storage?
+end
+raise "commit_save left the draft" if draft.exists_in_storage?
+
+destroyed = Gemma::Grant::TrackedAttachedFile.new(Gemma::FileAttachment.new, undone_file)
+BeforeModel.transaction do
+  destroyed.commit_destroy # => delete_all_files_after_record_is_deleted
+  raise "commit_destroy deleted before the commit" unless undone_file.exists_in_storage?
+end
+raise "commit_destroy left the file" if undone_file.exists_in_storage?
+
 Gemma::ReplayFirstBytesThenRestIO.new(prefix: "a".to_slice, source: contents) # => first_bytes_of_file:
 
 # Type aliases
