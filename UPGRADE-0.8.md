@@ -1,6 +1,6 @@
 # Upgrading Gemma to 0.8.0
 
-The old public names work with a deprecation warning throughout 0.8 and later 0.x versions. Gemma removes them in 1.0.0. Update the calls below before upgrading to 1.0. Crystal 1.22.3 accepts the old enum members silently, including symbol arguments. These are `VirtualHosted`, `Path`, `MagicBytes`, `File`, `Mime`, `ContentType`, `Header` and `Identify`. Use the new values in the table.
+Gemma forwards renamed calls with deprecation warnings throughout 0.8 and later 0.x versions. Version 1.0.0 removes the compatibility names. Section 11 covers unchanged names, internal operations and additional replacements. Update the calls below before upgrading to 1.0. Crystal 1.22.3 accepts the old enum members silently, including symbol arguments. These are `VirtualHosted`, `Path`, `MagicBytes`, `File`, `Mime`, `ContentType`, `Header` and `Identify`. Use the new values in the table.
 
 ## Configure storage
 
@@ -252,7 +252,7 @@ In generated names, substitute your field names for `photo`, `documents` and `do
 | `#url` | `#url_of_attached_file` |  |
 | `#upload` | `Gemma.upload_to_storage_named` | Pass the storage name first. |
 | `#context` | `#upload_context` | This instance hash now supplies custom metadata for new uploads. |
-| `#uploader_class` | `Uploader::FileAttachment` | Select the attachment class on the uploader. |
+| `#uploader_class` | `self.class.uploader_for_attached_files` | Ask the attachment class which uploader it uses. |
 | `#cache_key, #store_key` | `temporary_storage_name:, permanent_storage_name:` | Migration note: specify these names when constructing an attachment. |
 | `ClassMethods, InstanceMethods` | `Gemma::FileAttachment` | Migration note: these internal mixins assumed private state. Subclass FileAttachment instead. |
 | `Gemma::CachedFileReference` | `Gemma::TemporaryFileReference` | what a form sends back |
@@ -332,3 +332,62 @@ The former analyzer classes now receive the bytes at construction. Call `perform
 | `StorageNotRegistered` | `StorageNotConfiguredError` |  |
 | `AnalyzerMissing` | `FileAnalysisCommandNotInstalledError` |  |
 | `AnalyzerFailed` | `FileAnalysisFailedError` |  |
+
+## 11. Other 0.7 declarations
+
+Each row groups names with the same receiver. Read receivers relative to `Gemma`.
+A dot introduces a class method, a hash introduces an instance method or macro,
+and two colons introduce a nested name. The first row lists top-level names.
+Keep the spelling of a member when only its enclosing type changes. Crystal can
+warn on the type alias even when the member itself has the same name.
+
+| 0.7 receiver | 0.7 names | What to do and why |
+| --- | --- | --- |
+| `Top level` | `Gemma Log Settings Error Filename ContentDisposition Grant Uploader SizeLimitedIO Storage Storage::Base Storage::FileSystem Storage::Memory Storage::S3 Storage::S3::Client Storage::S3::AddressingStyle` | These types, namespaces and logger keep their names. |
+| `Gemma` | `.settings .configure` | Both entry points still use the shared settings. |
+| `Settings` | `#storages=` | Set temporary_storage and permanent_storage, then use register_additional_storage_named for extras. The roles now have dedicated setters. |
+| `Uploader` | `#inherited` | Crystal still invokes this hook to bind each subclass to its attachment class. |
+| `Uploader::Attacher` | `.uploader_class` | Call Uploader::FileAttachment.uploader_for_attached_files to select the uploader for this subclass. |
+| `Attacher` | `.uploader_class` | Call FileAttachment.uploader_for_attached_files to get the class that handles uploads. |
+| `InvalidFile` | `.new` | Construct InvalidFileContentsError. The constructor keeps its name. |
+| `UploadedFile` | `.new` | Use StoredFile.new with storage_location: and storage_name: for the two identifiers. |
+| `UploadedFile` | `#metadata #mime_type #original_filename #url #==` | StoredFile keeps these readers and the equality operator. |
+| `CachedFileReference` | `.new #metadata` | Use TemporaryFileReference.new with storage_location: and storage_name:. The metadata reader stays. |
+| `CachedFileReference::ClientMetadata` | `.new #filename` | Use MetadataGivenByClient.new with original_filename: and read original_filename to get the client's name. |
+| `Metadata` | `.new #filename= #size= #width= #height= #extra=` | FileMetadata.new and the setters use original_filename, size_in_bytes, width_in_pixels, height_in_pixels and custom_metadata. Use UInt64 for bytes and UInt32 for pixels. |
+| `Metadata` | `#mime_type #mime_type= #to_json #to_yaml` | FileMetadata keeps these accessors and serializers for stored rows. |
+| `Grant::Attachable` | `#photo #photo= #photo_data #photo_data= #documents_data #documents_data= #remove_document` | Generated field and column names and single-file removal from a list stay the same. Assign through the attachment fields. Grant manages the data columns. |
+| `Grant::AttachmentConverter` | `#to_db #from_db #from_rs` | Grant calls the same conversion methods on ConvertAttachedFileForDatabaseColumn. |
+| `Grant::AttachmentListConverter` | `#to_db #from_db #from_rs` | Grant calls the same conversion methods on ConvertListOfAttachedFilesForDatabaseColumn. |
+| `Grant::SaveEntry` | `.new #written #column_before #list_of_promotions` | RecordedSave keeps these internal names. Each promotion now records ownership for rollback. |
+| `Grant::SaveEntry` | `#undone? #undone= #promoted_files #cached_files` | Grant owns rollback state. Its internal record uses was_rolled_back?, was_rolled_back=, list_of_promoted_files and list_of_temporary_files. |
+| `Grant::AttachmentState` | `.new #committed #expected_column #current_value #snapshot` | TrackedAttachment keeps these names for snapshots of a save. Only concrete subclasses create instances. |
+| `Grant::AttachmentState` | `#changed?` | Use has_changed? to test for a pending change before saving. |
+| `Grant::SingleAttachment` | `.new #current_value #snapshot` | TrackedAttachedFile retains these internal names. Use file_attachment: for the attachment argument. |
+| `Grant::AttachmentList` | `.new #current_value #snapshot` | TrackedListOfAttachedFiles retains these names. Its factory argument is build_file_attachment:. |
+| `Grant::AttachmentState, Grant::SingleAttachment, Grant::AttachmentList` | `#cached_attachers #files_of #cached?` | Grant handles these internal operations during a save. They became list_of_temporary_attachments, list_of_files_in and does_file_use_temporary_storage?. |
+| `Grant::SingleAttachment` | `#attacher #file #assign` | Use the generated model field for assignments. Grant tracks its ownership through file_attachment, attached_file and attach_form_value. |
+| `Grant::AttachmentList` | `#list_of_attachers #files #replace #add #remove #clear` | Use the generated list methods. Grant tracks ownership through list_of_file_attachments, list_of_files, replace_all_files_with, add_file, remove_file and remove_all_files. |
+| `Storage::FileSystem` | `#directory #directory_permissions ::DEFAULT_DIRECTORY_PERMISSIONS` | Directory settings and the default directory mode keep their names. |
+| `Storage::Memory` | `.new` | The in-memory adapter still has a zero-argument constructor. |
+| `Storage::S3` | `#client ::DEFAULT_URL_EXPIRY` | The client reader and default URL lifetime keep their names. |
+| `Storage::S3::Client` | `#addressing_style #inspect #put_object #get_object #head_object #delete_object #presigned_url .parse_endpoint .default_addressing_style` | These methods keep their names. Use UInt64 for the streamed byte count and endpoint_url for the parsed address. |
+| `Storage::S3::Client` | `::CONNECT_TIMEOUT ::READ_TIMEOUT ::ERROR_BODY_LIMIT_BYTES ::SPACES_HOST_SUFFIX ::HEADER_NAME_TOKEN` | These internal limits and parsing constants keep their names. |
+| `Storage::S3::ResponseError` | `.new #http_method #status_code #response_body` | UnexpectedResponseError keeps these names. Use requested_resource: to identify the request target and UInt16 for status_code. |
+| `Storage::S3::SignatureV4` | `.new #aws_access_key #region #service #inspect #sign #presign .long_date .uri_encode` | SignatureVersion4 keeps the signer's constructor and methods. |
+| `Storage::S3::SignatureV4` | `::ALGORITHM ::EMPTY_PAYLOAD_HASH ::UNSIGNED_PAYLOAD ::LONG_DATE_FORMAT ::SHORT_DATE_FORMAT ::MAXIMUM_PRESIGNED_EXPIRY_SECONDS ::Signature` | The constants and result record stay under SignatureVersion4. |
+| `Storage::S3::SignatureV4::Signature` | `.new #aws_access_key #credential_scope #canonical_request #string_to_sign #signed_header_names #hex_signature #authorization_header` | The result record keeps its fields and header method. |
+| `Top level` | `Analyzers` | Use FileTypeDetection for the namespace that groups header readers. |
+| `Analyzers::ImageDimensions` | `.dimensions ::JPEG_FRAME_MARKERS` | ReadDimensionsFromImageHeader keeps the method and marker table. |
+| `Analyzers::MagicBytes` | `.mime_type .extension_for .extension_matches? ::EXTENSIONS ::HEIC_BRANDS ::HEIF_BRANDS ::AVIF_BRANDS ::M4A_BRANDS ::MOV_BRANDS ::MP4_BRANDS` | DetectMimeTypeFromFirstBytes keeps the lookup methods and format tables. |
+| `Plugins::AddMetadata, Plugins::Column` | `#included` | These hooks already raised in 0.7. Follow the inclusion diagnostics in section 9. |
+| `Plugins::DetermineMimeType, Plugins::StoreDimensions` | `#included ::ClassMethods` | Include the replacement feature. Crystal still invokes its inclusion hook to install the class methods. |
+| `Plugins::DetermineMimeType` | `#detect_mime_type` | Override detect_mime_type_from on the uploader. The feature supplies this hook when included. |
+| `Plugins::StoreDimensions` | `#extract_metadata` | Override read_metadata_from on the uploader. The feature supplies this hook when included. |
+| `Plugins::DetermineMimeType::MimeTypeAnalyzer` | `.new #call` | Use DetectMimeType.new(...).perform. The reader now receives the sample and metadata at construction. |
+| `Plugins::StoreDimensions::DimensionsAnalyzer` | `.new #call` | Use ReadImageDimensions.new(...).perform. The reader now receives the sample at construction. |
+| `Plugins::StoreDimensions::IdentifyAnalyzer` | `.new #dimensions` | Use ReadImageDimensionsWithIdentifyCommand.new(...).perform to run the configured reader. |
+| `ContentDisposition` | `::TRADITIONAL_ESCAPED_CHARACTER ::RFC_5987_ESCAPED_CHARACTER ::Disposition ::Disposition::Inline ::Disposition::Attachment` | The escaping patterns, enum and both values retain their names. |
+| `Filename` | `::MAX_BYTES ::BIDI_CONTROLS` | The byte limit and direction controls retain their names. |
+| `ReplayIO` | `.new #read #write` | ReplayFirstBytesThenRestIO.new takes first_bytes_of_file: for the prefix. The IO method names stay the same. |
+| `SizeLimitedIO` | `.new #bytes_read #read #write` | The IO methods keep their names. Byte counts and limits now use UInt64 because they are nonnegative. |

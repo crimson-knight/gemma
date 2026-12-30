@@ -21,19 +21,18 @@ module Gemma
       raise FileAnalysisFailedError.new("#{@command} command failed: #{error.message}", cause: error)
     end
 
+    # collar: none, analysis_command_spec injects wait errors and observes the private reader at the deadline.
     private def run_with_deadline(process : Process) : String
       # The reader owns wait. Its one report always fits, even after timeout.
-      finished = Channel(String | Exception).new(1)
+      finished = Channel(String | FileAnalysisFailedError).new(1)
       spawn(name: "gemma-analysis") do
-        # An unforeseen error still reaches the caller as a failed analysis.
-        report : String | Exception = FileAnalysisFailedError.new("#{@command} command failed unexpectedly")
-        begin
-          report = read_bounded_output(process)
-        rescue error : FileAnalysisFailedError | IO::Error | RuntimeError
-          report = error
-        ensure
-          finished.send(report)
+        # Return even unexpected exceptions to the caller across the fiber boundary.
+        report = begin
+          read_bounded_output(process)
+        rescue error : FileAnalysisFailedError
+          error
         end
+        finished.send(report)
       end
 
       result = select
@@ -43,23 +42,26 @@ module Gemma
         finish_at_deadline(process, finished)
       end
       raise result if result.is_a?(FileAnalysisFailedError)
-      if result.is_a?(Exception)
-        raise FileAnalysisFailedError.new("#{@command} command failed: #{result.message}", cause: result)
-      end
       result
     end
 
-    private def finish_at_deadline(process : Process, finished : Channel(String | Exception)) : String | Exception
-      unless terminate_if_running(process)
-        # Let the reader drain an exited child's final bytes and report its status.
-        select
-        when report = finished.receive
-          return report
-        when timeout(250.milliseconds)
-          # A descendant may still hold the write end.
+    # collar: none, private timer branch exercised with a completed child and a held pipe in analysis_command_spec.
+    private def finish_at_deadline(process : Process, finished : Channel(String | FileAnalysisFailedError)) : String | FileAnalysisFailedError
+      begin
+        unless terminate_if_running(process)
+          # Let the reader drain an exited child's final bytes and report its status.
+          select
+          when report = finished.receive
+            return report
+          when timeout(250.milliseconds)
+            # A descendant may still hold the write end.
+          end
         end
+      rescue error : RuntimeError
+        raise FileAnalysisFailedError.new("#{@command} command failed: #{error.message}", cause: error)
+      ensure
+        process.output.close
       end
-      process.output.close
       select
       when finished.receive
         # The reader has collected the child.
@@ -69,6 +71,7 @@ module Gemma
       raise FileAnalysisFailedError.new("#{@command} exceeded 10 seconds")
     end
 
+    # collar: none, analysis_command_spec injects both outcomes of the private check-to-signal race.
     private def terminate_if_running(process : Process) : Bool
       return false if process.terminated?
       process.terminate(graceful: false)
@@ -79,6 +82,7 @@ module Gemma
       false
     end
 
+    # collar: none, analysis_command_spec exercises the private pipe through real commands at 65,536 and 65,537 bytes.
     private def read_bounded_output(process : Process) : String
       output = IO::Memory.new
       begin
@@ -94,6 +98,10 @@ module Gemma
       end
       raise FileAnalysisFailedError.new("#{@command} command failed") unless status.success?
       output.to_s.strip
+    rescue error : Exception
+      # Keep analyzer failures intact and transport every other cause across the fiber.
+      raise error if error.is_a?(FileAnalysisFailedError)
+      raise FileAnalysisFailedError.new("#{@command} command failed: #{error.message}", cause: error)
     end
   end
 end

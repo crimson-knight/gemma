@@ -100,9 +100,36 @@ private class FailedAnalysisWait < Process
 end
 
 private class UnforeseenAnalysisFailure < Process
+  getter failure = ArgumentError.new("nobody expected this")
+
   def wait : Process::Status
     super
-    raise ArgumentError.new("nobody expected this")
+    raise failure
+  end
+end
+
+private class FailedAnalysisTermination < Process
+  getter failure = RuntimeError.new("signal failed")
+
+  def terminated? : Bool
+    false
+  end
+
+  def terminate(*, graceful : Bool = true) : Nil
+    raise failure
+  end
+end
+
+private class AnalysisExitDuringTermination < Process
+  @exited = false
+
+  def terminated? : Bool
+    @exited
+  end
+
+  def terminate(*, graceful : Bool = true) : Nil
+    @exited = true
+    raise RuntimeError.new("kill: No such process")
   end
 end
 
@@ -127,6 +154,12 @@ private class AnalysisAtDeadline < Process
 end
 
 private class ObserveAnalysis < Gemma::RunFileAnalysisCommand
+  def finish_analysis_at_deadline(child : Process) : String | Gemma::FileAnalysisFailedError
+    finished = Channel(String | Gemma::FileAnalysisFailedError).new(1)
+    finished.send("last bytes")
+    finish_at_deadline(child, finished)
+  end
+
   def collect(child : Process) : String
     run_with_deadline(child)
   end
@@ -190,9 +223,33 @@ describe Gemma::RunFileAnalysisCommand do
   it "reports an unforeseen failure immediately" do
     child = UnforeseenAnalysisFailure.new("/bin/sh", ["-c", "exit 0"], output: :pipe)
     elapsed = Time.measure do
-      expect_raises(Gemma::FileAnalysisFailedError, "file command failed unexpectedly") { collect_analysis(child) }
+      error = expect_raises(Gemma::FileAnalysisFailedError, "file command failed: nobody expected this") { collect_analysis(child) }
+      error.cause.should be(child.failure)
     end
     elapsed.should be < 1.second
+  end
+
+  it "drains the final report when the child exits between the check and the signal" do
+    child = AnalysisExitDuringTermination.new("/usr/bin/true", output: :pipe)
+    begin
+      ObserveAnalysis.new("file", [] of String, "".to_slice).finish_analysis_at_deadline(child).should eq("last bytes")
+      child.terminated?.should be_true
+    ensure
+      child.wait
+    end
+  end
+
+  it "closes output and preserves a failed signal while the child is still registered" do
+    child = FailedAnalysisTermination.new("/usr/bin/true", output: :pipe)
+    begin
+      error = expect_raises(Gemma::FileAnalysisFailedError, "file command failed: signal failed") do
+        ObserveAnalysis.new("file", [] of String, "".to_slice).finish_analysis_at_deadline(child)
+      end
+      error.cause.should be(child.failure)
+      child.output.closed?.should be_true
+    ensure
+      child.wait
+    end
   end
 
   it "reports a missing program as an analysis failure" do

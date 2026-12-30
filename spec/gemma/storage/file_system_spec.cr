@@ -338,6 +338,27 @@ describe Gemma::Storage::FileSystem do
   end
 
   describe "#absolute_path_of_file_at" do
+    context "at the boundary of the configured subdirectory" do
+      it "resolves a file directly inside a real directory" do
+        with_root do |root|
+          storage = file_system_storage(root, subdirectory: "cache")
+          storage.absolute_path_of_file_at("item").should eq(File.join(root, "cache/item"))
+        end
+      end
+    end
+
+    context "just past the boundary of the configured subdirectory" do
+      it "refuses a replaced parent even when the final directory is real" do
+        with_root do |root|
+          storage = file_system_storage(root, subdirectory: "cache/files")
+          File.rename(File.join(root, "cache"), File.join(root, "real"))
+          File.symlink(File.join(root, "real"), File.join(root, "cache"))
+          expect_raises(Gemma::InvalidStorageLocationError, %(location "item": the storage subdirectory contains a symlink)) do
+            storage.absolute_path_of_file_at("item")
+          end
+        end
+      end
+    end
     it "returns the path to the file" do
       with_root do |root|
         file_system_storage(root).absolute_path_of_file_at("foo/bar/baz").should eq("#{root}/foo/bar/baz")

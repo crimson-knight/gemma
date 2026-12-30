@@ -22,7 +22,8 @@ module Gemma
     # Detects a file's MIME type from its first bytes ("magic numbers"),
     # without any external command. It recognizes the types apps accept
     # most: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF, AVIF, PDF, MP3, M4A,
-    # MP4, QuickTime, WebM, Ogg, WAV, FLAC, ZIP, SVG and plain UTF-8 text.
+    # MP4, QuickTime, WebM, Ogg, WAV, FLAC, ZIP, SVG, XML prologs
+    # ("application/xml") and plain UTF-8 text.
     # Anything else gives nil, which validators treat as "not accepted".
     #
     # ```
@@ -142,6 +143,7 @@ module Gemma
         box_size >= 16 && box_size % 4 == 0 && box_size <= bytes.size
       end
 
+      # collar: none, private document classification is exercised through .mime_type with markup and binary samples.
       private def self.document_type(bytes : Bytes) : String?
         return "application/pdf" if ascii_at?(bytes, 0, "%PDF-")
 
@@ -151,8 +153,10 @@ module Gemma
 
         # Look throughout the sample. An incomplete internal subset or a
         # punctuation mark in a comment cannot hide a later SVG tag.
-        return "image/svg+xml" if head.matches?(/<(?:[\p{L}\p{N}\p{M}_.-]+:)?svg[\s>\/]/i)
-        "application/xml" if head.starts_with?("<?") || head.starts_with?("<!--") || head.matches?(/\A<!doctype\b/i)
+        return "image/svg+xml" if head.matches?(/<(?:[^\s<>\/:]+:)?svg[\s>\/]/i)
+        if head.starts_with?("<?") || head.starts_with?("<!--") || head.matches?(/\A<!doctype\b/i)
+          "application/xml" if text_type(bytes)
+        end
       end
 
       private def self.audio_type(bytes : Bytes) : String?
@@ -211,20 +215,23 @@ module Gemma
 
       # HTML keeps its plain-text download type even when it embeds SVG.
       # Advance past each leading comment or processing instruction once.
+      # collar: none, .mime_type covers whitespace, intervening text and XML declarations before HTML.
       private def self.html_document?(head : String) : Bool
         bytes = head.to_slice
         offset = 0
         while opening = head.byte_index('<', offset)
+          return false unless head.byte_slice(offset, opening - offset).matches?(/\A\s*\z/)
           if ascii_at?(bytes, opening, "<!--")
             ending = head.byte_index("-->", opening + 4)
             return false unless ending
             offset = ending + 3
           elsif ascii_at?(bytes, opening, "<?")
+            return false if ascii_at?(bytes, opening, "<?xml") && bytes[opening + 5]?.in?({9, 10, 13, 32})
             ending = head.byte_index("?>", opening + 2)
             return false unless ending
             offset = ending + 2
           else
-            return head.byte_slice(opening).matches?(/\A<(?:!doctype\s+)?html(?:[\s>\/]|\z)/i)
+            return head.byte_slice(opening).matches?(/\A<(?:html(?:[\s>\/]|\z)|!doctype\s+html(?:\s+[^\[>]*)?>)/i)
           end
         end
         false

@@ -66,7 +66,17 @@ describe "Gemma 0.8 migration" do
     paths = Dir.glob(File.join(ROOT_DIRECTORY, "src", "**", "*.cr"))
     previous = migration_declarations(paths.select(&.includes?("names_before_version_0_8/")))
     current = migration_declarations(paths.reject(&.includes?("names_before_version_0_8/")))
-    rows = guide.lines.select(&.starts_with?("| `"))
+    changes, inventory = guide.split("## 11. Other 0.7 declarations", 2)
+    inventory_rows = inventory.lines.select(&.starts_with?("| `"))
+    inventory_rows.size.should eq(48)
+    inventory_rows.each do |row|
+      fields = row.split("|")
+      fields.size.should eq(5)
+      fields[1].strip.size.should be > 2
+      fields[2].strip.size.should be > 2
+      fields[3].strip.size.should be > 30
+    end
+    rows = changes.lines.select(&.starts_with?("| `"))
     rows.size.should eq(158)
     rows.each do |row|
       columns = row.split("`")

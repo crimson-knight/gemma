@@ -12,8 +12,8 @@ spec/gemma/filename_spec.cr	library/collared-spec	Add a context starting with `a
 spec/gemma/filename_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	1
 spec/gemma/files_follow_record_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	4
 spec/gemma/files_follow_record_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	4
-spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	5
-spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	5
+spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	4
+spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	4
 spec/gemma/storage/memory_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	1
 spec/gemma/storage/memory_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	1
 spec/gemma/storage/s3_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	6
@@ -61,18 +61,12 @@ src/gemma/file_attachment.cr	library/public-method-has-spec	replace_attached_fil
 src/gemma/file_metadata.cr	library/changed-method-collar	#dimensions_in_pixels	1
 src/gemma/file_metadata.cr	library/changed-method-collar	#to_json	1
 src/gemma/file_metadata.cr	library/changed-method-collar	#to_yaml	1
-src/gemma/file_metadata.cr	library/changed-method-collar	.new	2
-src/gemma/file_metadata.cr	library/changed-method-collar	.read_dimension?	1
-src/gemma/file_metadata.cr	library/changed-method-collar	.read_integer?	1
-src/gemma/file_metadata.cr	library/changed-method-collar	.read_string?	1
-src/gemma/file_metadata.cr	library/public-method-has-spec	new	2
 src/gemma/file_metadata.cr	library/public-method-has-spec	to_json	1
 src/gemma/file_metadata.cr	library/public-method-has-spec	to_yaml	1
 src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.image_type	1
 src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.keeps_claimed_type?	1
 src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.legal_second_byte?	1
 src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.mpeg_audio_frame?	1
-src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.svg?	1
 src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.text_type	1
 src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.trimmed_utf8_length	1
 src/gemma/file_type_detection/detect_mime_type_from_first_bytes.cr	library/changed-method-collar	.valid_bmp_header?	1
@@ -135,7 +129,6 @@ src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-
 src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-spec	from_data	1
 src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-spec	load_column	1
 src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-spec	load_data	1
-src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-spec	new	8
 src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-spec	parse	1
 src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-spec	promote	1
 src/gemma/names_before_version_0_8/file_attachment.cr	library/public-method-has-spec	set	1
@@ -168,7 +161,6 @@ src/gemma/names_before_version_0_8/storage.cr	library/changed-method-collar	.new
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	delete	1
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	delete_prefixed	1
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	exists?	1
-src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	new	12
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	object_key	1
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	open	1
 src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	path	1
@@ -177,12 +169,10 @@ src/gemma/names_before_version_0_8/storage.cr	library/public-method-has-spec	upl
 src/gemma/names_before_version_0_8/stored_file.cr	library/changed-method-collar	#height=	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/changed-method-collar	#size=	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/changed-method-collar	#width=	1
-src/gemma/names_before_version_0_8/stored_file.cr	library/changed-method-collar	.new	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	download	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	extra=	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	filename=	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	height=	1
-src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	new	7
 src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	open	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	replace	1
 src/gemma/names_before_version_0_8/stored_file.cr	library/public-method-has-spec	size=	1
@@ -193,7 +183,6 @@ src/gemma/names_before_version_0_8/uploader.cr	library/public-method-has-spec	de
 src/gemma/names_before_version_0_8/uploader.cr	library/public-method-has-spec	extract_metadata	1
 src/gemma/names_before_version_0_8/uploader.cr	library/public-method-has-spec	extract_stored_metadata	1
 src/gemma/names_before_version_0_8/uploader.cr	library/public-method-has-spec	generate_location	1
-src/gemma/names_before_version_0_8/uploader.cr	library/public-method-has-spec	new	1
 src/gemma/names_before_version_0_8/uploader.cr	library/public-method-has-spec	upload	4
 src/gemma/names_before_version_0_8/uploader_features.cr	library/changed-method-collar	#selected_dimensions_tool	1
 src/gemma/names_before_version_0_8/uploader_features.cr	library/changed-method-collar	#selected_mime_type_tool	1
@@ -203,13 +192,10 @@ src/gemma/names_before_version_0_8/uploader_features.cr	library/public-method-ha
 src/gemma/names_before_version_0_8/uploader_features.cr	library/public-method-has-spec	determine_mime_type	1
 src/gemma/names_before_version_0_8/uploader_features.cr	library/public-method-has-spec	extract_dimensions	1
 src/gemma/names_before_version_0_8/uploader_features.cr	library/public-method-has-spec	inline	1
-src/gemma/names_before_version_0_8/uploader_features.cr	library/public-method-has-spec	new	1
 src/gemma/names_before_version_0_8/uploader_features.cr	library/public-method-has-spec	sanitize	1
 src/gemma/replay_first_bytes_then_rest_io.cr	library/changed-method-collar	#read	2
 src/gemma/replay_first_bytes_then_rest_io.cr	library/changed-method-collar	#write	2
 src/gemma/run_file_analysis_command.cr	library/changed-method-collar	#perform	1
-src/gemma/run_file_analysis_command.cr	library/changed-method-collar	#read_bounded_output	1
-src/gemma/run_file_analysis_command.cr	library/changed-method-collar	#run_with_deadline	1
 src/gemma/settings.cr	library/changed-method-collar	#register_additional_storage_named	1
 src/gemma/settings.cr	library/changed-method-collar	#storage_named?	1
 src/gemma/settings.cr	library/changed-method-collar	.canonical_storage_name	1
@@ -217,15 +203,11 @@ src/gemma/settings.cr	library/public-method-has-spec	register_additional_storage
 src/gemma/storage/base.cr	library/changed-method-collar	#delete_files_modified_before	1
 src/gemma/storage/base.cr	library/changed-method-collar	#validate_storage_location	1
 src/gemma/storage/base.cr	library/public-method-has-spec	delete_files_modified_before	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	#absolute_path_of_file_at	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#clean_empty_directories	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#delete_file_at	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#delete_files_modified_before	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	#does_subdirectory_stay_inside_directory?	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	#ensure_real_path_inside	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#open_file_for_reading	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#open_staging_file	1
-src/gemma/storage/file_system.cr	library/changed-method-collar	#relative_subdirectory	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#remove_empty_directory	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#remove_expired_files	1
 src/gemma/storage/file_system.cr	library/changed-method-collar	#url_of_file_at	1
@@ -252,7 +234,6 @@ src/gemma/storage/s3/client.cr	library/changed-method-collar	#with_port	1
 src/gemma/storage/s3/client.cr	library/changed-method-collar	.default_addressing_style	1
 src/gemma/storage/s3/client.cr	library/changed-method-collar	.new	1
 src/gemma/storage/s3/client.cr	library/changed-method-collar	.parse_endpoint	1
-src/gemma/storage/s3/client.cr	library/public-method-has-spec	public_url_for_object	1
 src/gemma/storage/s3/signature_version4.cr	library/changed-method-collar	#presign	1
 src/gemma/storage/s3/unexpected_response_error.cr	library/changed-method-collar	.new	1
 src/gemma/stored_file.cr	library/changed-method-collar	#==	1

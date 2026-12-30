@@ -30,6 +30,31 @@ MAGIC_BYTES_FIXTURES = {
 
 describe Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes do
   describe ".mime_type" do
+    context "at the boundary between HTML and XML" do
+      {
+        "<a·b:svg xmlns:a·b='http://www.w3.org/2000/svg'/>" => "image/svg+xml",
+        "<?xml version='1.0'?><html><svg/>"                 => "image/svg+xml",
+        "<!DOCTYPE html [ <!ENTITY x 'y'> ]><svg/>"         => "image/svg+xml",
+        "<!-- header -->x<html><svg/>"                      => "image/svg+xml",
+        "<?pi?>x<html><svg/>"                               => "image/svg+xml",
+        "<?pi?> \t\n<!-- header --> <html><svg/>"           => "text/plain",
+        "<?xml-stylesheet?><!DOCTYPE html><svg/>"           => "text/plain",
+        "<?xml version='1.0'?><html/>"                      => "application/xml",
+      }.each do |sample, expected|
+        it "classifies #{sample.inspect} as #{expected}" do
+          Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.mime_type(sample.to_slice).should eq(expected)
+        end
+      end
+    end
+
+    context "just past the boundary of valid XML text" do
+      {"<?\0", "<?\xFF", "<!--\0", "<!DOCTYPE doc>\0"}.each do |sample|
+        it "rejects binary #{sample.inspect}" do
+          Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.mime_type(sample.to_slice).should be_nil
+        end
+      end
+    end
+
     MAGIC_BYTES_FIXTURES.each do |basename, mime_type|
       it "detects #{mime_type} in #{basename}" do
         Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.mime_type(fixture_bytes(basename)).should eq(mime_type)
@@ -65,6 +90,17 @@ describe Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes do
   end
 
   describe ".extension_for" do
+    context "at the boundary of recognized markup" do
+      it "gives SVG its own extension" do
+        Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_for("image/svg+xml").should eq("svg")
+      end
+    end
+
+    context "just past the boundary of recognized markup" do
+      it "leaves generic XML without a suggested extension" do
+        Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_for("application/xml").should be_nil
+      end
+    end
     it "gives the canonical extension" do
       Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_for("image/jpeg").should eq("jpg")
       Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_for("application/x-unknown").should be_nil
@@ -72,6 +108,17 @@ describe Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes do
   end
 
   describe ".extension_matches?" do
+    context "at the boundary of recognized markup" do
+      it "matches svg to an SVG image" do
+        Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_matches?("svg", "image/svg+xml").should be_true
+      end
+    end
+
+    context "just past the boundary of recognized markup" do
+      it "rejects svg for generic XML" do
+        Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_matches?("svg", "application/xml").should be_false
+      end
+    end
     it "accepts the usual extensions of a type in any case" do
       Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_matches?("JPEG", "image/jpeg").should be_true
       Gemma::FileTypeDetection::DetectMimeTypeFromFirstBytes.extension_matches?("html", "text/plain").should be_false

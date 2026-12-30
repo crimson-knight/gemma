@@ -35,23 +35,6 @@ describe Gemma::FileMetadata do
     file.metadata.custom_metadata.should eq({"counter" => "18446744073709551615", "ratio" => "0.5"})
   end
 
-  it "round trips the full unsigned size range and refuses out-of-range values" do
-    file = Gemma::StoredFile.from_json(%({"id":"a","storage_key":"store","metadata":{"size":18446744073709551615}}))
-    file.size_in_bytes.should eq(UInt64::MAX)
-    Gemma::StoredFile.from_json(file.to_json).size_in_bytes.should eq(UInt64::MAX)
-    Gemma::FileMetadata.from_json(%({"size":"18446744073709551616"})).size_in_bytes.should be_nil
-    Gemma::FileMetadata.from_json(%({"size":-1})).size_in_bytes.should be_nil
-    Gemma::FileMetadata.from_json(%({"size":0})).size_in_bytes.should eq(0_u64)
-  end
-
-  it "keeps the full unsigned pixel range and rejects values outside it" do
-    metadata = Gemma::FileMetadata.from_json(%({"width":4294967295,"height":0}))
-    metadata.dimensions_in_pixels.should eq({UInt32::MAX, 0_u32})
-    invalid = Gemma::FileMetadata.from_json(%({"width":4294967296,"height":-1}))
-    invalid.width_in_pixels.should be_nil
-    invalid.height_in_pixels.should be_nil
-  end
-
   {
     "filename"  => %({"filename":[],"size":1,"width":2,"height":3,"mime_type":"image/png","camera":"a"}),
     "size"      => %({"filename":"a.png","size":-1,"width":2,"height":3,"mime_type":"image/png","camera":"a"}),
@@ -74,6 +57,33 @@ describe Gemma::FileMetadata do
   describe ".new" do
     it "accepts unsigned constructor limits" do
       Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: UInt32::MAX, height_in_pixels: 0_u32).size_in_bytes.should eq(UInt64::MAX)
+    end
+
+    context "at the boundary of unsigned sizes and dimensions" do
+      it "round trips the full unsigned size range" do
+        file = Gemma::StoredFile.from_json(%({"id":"a","storage_key":"store","metadata":{"size":18446744073709551615}}))
+        file.size_in_bytes.should eq(UInt64::MAX)
+        Gemma::StoredFile.from_json(file.to_json).size_in_bytes.should eq(UInt64::MAX)
+        Gemma::FileMetadata.from_json(%({"size":0})).size_in_bytes.should eq(0_u64)
+      end
+
+      it "keeps the full unsigned pixel range" do
+        metadata = Gemma::FileMetadata.from_json(%({"width":4294967295,"height":0}))
+        metadata.dimensions_in_pixels.should eq({UInt32::MAX, 0_u32})
+      end
+    end
+
+    context "just past the boundary of unsigned sizes and dimensions" do
+      it "rejects sizes outside UInt64" do
+        Gemma::FileMetadata.from_json(%({"size":"18446744073709551616"})).size_in_bytes.should be_nil
+        Gemma::FileMetadata.from_json(%({"size":-1})).size_in_bytes.should be_nil
+      end
+
+      it "rejects dimensions outside UInt32" do
+        invalid = Gemma::FileMetadata.from_json(%({"width":4294967296,"height":-1}))
+        invalid.width_in_pixels.should be_nil
+        invalid.height_in_pixels.should be_nil
+      end
     end
   end
 
