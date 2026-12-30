@@ -61,3 +61,9 @@ raise "round trip" unless Gemma::FileAttachment.load_from_database_column(attach
 client = Gemma::Storage::S3::Client.new(region_name: "r", access_key_id: "a", secret_access_key: "s", addressing_style: :bucket_in_path)
 bucket = Gemma::Storage::S3.new(bucket_name: "demo", client: client, key_prefix: "docs")
 raise "location" unless bucket.object_key_for("x") == "docs/x"
+
+unsigned = Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: 0_u32, height_in_pixels: UInt32::MAX)
+raise "unsigned" unless unsigned.size_in_bytes == UInt64::MAX && unsigned.dimensions_in_pixels == {0_u32, UInt32::MAX}
+empty = Gemma::FileMetadata.new(size_in_bytes: nil, width_in_pixels: nil, height_in_pixels: nil)
+raise "nil" if empty.size_in_bytes || empty.width_in_pixels || empty.height_in_pixels
+Gemma::FileMetadata.new(width_in_pixels: nil, height_in_pixels: 0_u32)

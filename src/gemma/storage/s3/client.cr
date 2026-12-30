@@ -132,6 +132,7 @@ module Gemma
         end
 
         # Returns the encoded address of a public object.
+        # :nodoc:
         def public_url_for_object(bucket : String, key : String) : String
           target = request_target(bucket, key)
           "#{@endpoint_url.scheme}://#{target.host_header}#{target.encoded_path}"
@@ -189,7 +190,6 @@ module Gemma
         end
 
         # :nodoc:
-        # :nodoc:
         def self.parse_endpoint(endpoint_url : String) : URI
           uri = URI.parse(endpoint_url)
           unless uri.host.presence && {"http", "https"}.includes?(uri.scheme)
@@ -198,7 +198,6 @@ module Gemma
           uri
         end
 
-        # :nodoc:
         # :nodoc:
         def self.default_addressing_style(endpoint_option : String?, endpoint_url : URI) : AddressingStyle
           return AddressingStyle::BucketInHostName if endpoint_option.nil?

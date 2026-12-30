@@ -28,6 +28,19 @@ describe Gemma::TemporaryFileReference do
       Gemma::TemporaryFileReference.parse_untrusted_json(%({"id":"abc","storage_key":"temporary"})).metadata.original_filename.should be_nil
     end
 
+    {
+      "id"                => %({"id":1,"storage_key":"temporary","metadata":{"filename":"a.png"}}),
+      "storage_key"       => %({"id":"abc","storage_key":1,"metadata":{"filename":"a.png"}}),
+      "metadata"          => %({"id":"abc","storage_key":"temporary","metadata":[]}),
+      "metadata.filename" => %({"id":"abc","storage_key":"temporary","metadata":{"filename":[]}}),
+    }.each do |field, json|
+      it "rejects an invalid #{field} alone" do
+        expect_raises(Gemma::FileNotInTemporaryStorageError, "expected a cached file reference") do
+          Gemma::TemporaryFileReference.parse_untrusted_json(json)
+        end
+      end
+    end
+
     it "raises Gemma::FileNotInTemporaryStorageError for JSON that is not a reference" do
       expect_raises(Gemma::FileNotInTemporaryStorageError, "expected a cached file reference") { Gemma::TemporaryFileReference.parse_untrusted_json(%({"storage_key":"temporary"})) }
       expect_raises(Gemma::FileNotInTemporaryStorageError, "expected a cached file reference") { Gemma::TemporaryFileReference.parse_untrusted_json("not json") }

@@ -672,3 +672,51 @@ describe "what a visitor sends" do
     end
   end
 end
+
+describe "markup in the first bytes" do
+  before_each { reset_storages }
+
+  {"]", "'", "\""}.each do |punctuation|
+    {"<!-- #{punctuation} -->", "<?pi #{punctuation} ?>"}.each do |entry|
+      it "recognizes SVG with #{entry} in the internal subset" do
+        mime_of("<!DOCTYPE svg [ #{entry} ]><svg/>".to_slice).should eq("image/svg+xml")
+      end
+    end
+  end
+
+  {
+    "an entity declaration"              => %q(<!DOCTYPE svg [ <!ENTITY text "a]>b"> ]><svg/>),
+    "a mixed-case prefixed tag"          => "\uFEFF \t<root><d.raw-2:SvG width='2'/></root>",
+    "a nested tag after ordinary markup" => "<root><other/><SVG></SVG></root>",
+  }.each do |label, sample|
+    it "recognizes SVG with #{label}" do
+      mime_of(sample.to_slice).should eq("image/svg+xml")
+    end
+  end
+
+  {"<?xml version='1.0'?>", "<!-- open", "<?pi test?>", "<!DOCTYPE doc>", "<!doctype svg [", "\uFEFF \n<!-- a --><document/>"}.each do |opening|
+    it "keeps #{opening.inspect} as XML without an SVG tag" do
+      mime_of(opening.to_slice).should eq("application/xml")
+    end
+  end
+
+  {"<3 you", "written <svg/>", "<svgish>", "</svg>", "<a:svg-text>", "<html><svg/>",
+   "<?pi?><HTML lang='en'><svg/>", "<!-- header --><!doctype HTML><svg/>", "\uFEFF \n<!DOCTYPE html><html>"}.each do |sample|
+    it "keeps #{sample.inspect} as plain text" do
+      mime_of(sample.to_slice).should eq("text/plain")
+    end
+  end
+
+  it "keeps XML when a long comment pushes the SVG root past the sample" do
+    source = "<!--" + "a" * 262_144 + "--><svg/>"
+    Gemma.upload_to_temporary_storage(IO::Memory.new(source)).mime_type.should eq("application/xml")
+  end
+
+  {"<!--", "<!DOCTYPE ["}.each do |opening|
+    it "classifies 256 KiB of repeated #{opening} in under one second" do
+      sample = (opening * (262_144 // opening.bytesize + 1)).byte_slice(0, 262_144)
+      elapsed = Time.measure { mime_of(sample.to_slice).should eq("application/xml") }
+      elapsed.should be < 1.second
+    end
+  end
+end

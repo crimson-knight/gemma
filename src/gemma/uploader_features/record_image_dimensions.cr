@@ -58,6 +58,7 @@ module Gemma
         end
       end
 
+      # Returns the detected metadata with image dimensions when available.
       def read_metadata_from(first_bytes_of_file : Bytes, metadata : FileMetadata) : FileMetadata
         metadata = super
         if metadata.mime_type.try(&.starts_with?("image/"))
@@ -70,6 +71,8 @@ module Gemma
 
       private def image_dimensions(first_bytes_of_file : Bytes) : {UInt32, UInt32}?
         ReadImageDimensions.new(self.class.selected_dimensions_tool, first_bytes_of_file).perform
+      rescue error : FileAnalysisCommandNotInstalledError
+        raise error
       rescue error : FileAnalysisFailedError
         Log.warn(exception: error) { "stored an image without dimensions" }
         nil

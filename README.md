@@ -43,6 +43,13 @@ Gemma.configure do |config|
 end
 ```
 
+With `subdirectory: nil`, `url_of_file_at` returns the encoded absolute
+filesystem path for server use only. Keep it out of pages and API responses.
+For a public address, configure a subdirectory that your server serves.
+Gemma refuses symbolic links anywhere below the configured directory,
+including links to another file inside it. Expiration skips links.
+Give only the app write access so paths stay put during each operation.
+
 Then upload any `IO` (a file, a request body, a socket) to a storage by
 name. Gemma streams it once, counts its size and reads its MIME type from
 the bytes:
@@ -105,6 +112,11 @@ nothing is left in storage. `Gemma.upload_to_permanent_storage(io, maximum_file_
 for one call.
 
 ### S3 storage
+
+Gemma 0.8.0 does not support temporary AWS session tokens or a choice of
+minimum TLS version. HTTPS uses the system defaults without requiring TLS 1.3.
+Choose an HTTPS endpoint for production. An `http://` endpoint sends requests
+in cleartext without a separate opt-in.
 
 #### Creating a Client
 

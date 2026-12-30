@@ -52,12 +52,29 @@ describe Gemma::FileMetadata do
     invalid.height_in_pixels.should be_nil
   end
 
-  it "rejects negative signed sizes and dimensions by field" do
-    expect_raises(ArgumentError, "size_in_bytes must be nonnegative") { Gemma::FileMetadata.new(size_in_bytes: -1_i64) }
-    expect_raises(ArgumentError, "width_in_pixels must be nonnegative") { Gemma::FileMetadata.new(width_in_pixels: -1) }
-    expect_raises(ArgumentError, "height_in_pixels must be nonnegative") { Gemma::FileMetadata.new(height_in_pixels: -1) }
-    Gemma::FileMetadata.new(size_in_bytes: 0_i64, width_in_pixels: Int32::MAX, height_in_pixels: 0).dimensions_in_pixels.should eq({Int32::MAX.to_u32, 0_u32})
-    Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: UInt32::MAX, height_in_pixels: 0_u32).size_in_bytes.should eq(UInt64::MAX)
+  {
+    "filename"  => %({"filename":[],"size":1,"width":2,"height":3,"mime_type":"image/png","camera":"a"}),
+    "size"      => %({"filename":"a.png","size":-1,"width":2,"height":3,"mime_type":"image/png","camera":"a"}),
+    "width"     => %({"filename":"a.png","size":1,"width":4294967296,"height":3,"mime_type":"image/png","camera":"a"}),
+    "height"    => %({"filename":"a.png","size":1,"width":2,"height":-1,"mime_type":"image/png","camera":"a"}),
+    "mime_type" => %({"filename":"a.png","size":1,"width":2,"height":3,"mime_type":[],"camera":"a"}),
+    "camera"    => %({"filename":"a.png","size":1,"width":2,"height":3,"mime_type":"image/png","camera":[]}),
+  }.each do |field, json|
+    it "drops only the invalid #{field}" do
+      metadata = Gemma::FileMetadata.from_json(json)
+      metadata.original_filename.should eq(field == "filename" ? nil : "a.png")
+      metadata.size_in_bytes.should eq(field == "size" ? nil : 1_u64)
+      metadata.width_in_pixels.should eq(field == "width" ? nil : 2_u32)
+      metadata.height_in_pixels.should eq(field == "height" ? nil : 3_u32)
+      metadata.mime_type.should eq(field == "mime_type" ? nil : "image/png")
+      metadata.custom_metadata["camera"]?.should eq(field == "camera" ? nil : "a")
+    end
+  end
+
+  describe ".new" do
+    it "accepts unsigned constructor limits" do
+      Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: UInt32::MAX, height_in_pixels: 0_u32).size_in_bytes.should eq(UInt64::MAX)
+    end
   end
 
   it "loads a row with a string size" do
@@ -76,7 +93,7 @@ describe Gemma::FileMetadata do
   end
 
   it "never writes an extra key over a built-in field" do
-    metadata = Gemma::FileMetadata.new(size_in_bytes: 5_i64)
+    metadata = Gemma::FileMetadata.new(size_in_bytes: 5_u64)
     metadata.custom_metadata["size"] = "999"
 
     JSON.parse(metadata.to_json)["size"].as_i.should eq(5)

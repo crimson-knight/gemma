@@ -208,18 +208,22 @@ module Gemma
           {{ state }}.attach_form_value(value)
         end
 
+        # Returns the current attachment, or nil when the field is empty.
         def {{ attachment_name.id }} : Gemma::StoredFile?
           {{ state }}.attached_file
         end
 
+        # Clears the attachment and schedules the saved file for deletion after commit.
         def remove_{{ attachment_name.id }} : Nil
           self.{{ attachment_name.id }} = nil
         end
 
+        # Returns the current file’s storage address, or nil for an empty field.
         def url_of_{{ attachment_name.id }}(**options) : String?
           {{ attachment_name.id }}.try &.url(**options)
         end
 
+        # Returns whether the attachment has unsaved changes.
         def has_{{ attachment_name.id }}_changed? : Bool
           {{ state }}.has_changed?
         end
@@ -280,11 +284,12 @@ module Gemma
           {{ state }}.replace_all_files_with(list_of_files)
         end
 
+        # Returns the current files in attachment order.
         def list_of_{{ attachment_name.id }} : Array(Gemma::StoredFile)
           {{ state }}.list_of_files
         end
 
-        # Caches *value* and adds it to the list. Stored on `save`.
+        # Caches *file* and adds it to the list. Stored on `save`.
         def add_{{ name_of_one_file }}(file : Input) : Nil forall Input
           {{ state }}.add_file(file)
         end
@@ -300,6 +305,7 @@ module Gemma
           {{ state }}.remove_all_files
         end
 
+        # Returns whether the file list has unsaved changes.
         def have_{{ attachment_name.id }}_changed? : Bool
           {{ state }}.has_changed?
         end

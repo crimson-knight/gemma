@@ -84,8 +84,8 @@ end
 describe Gemma::StoredFile do
   describe "#hash" do
     it "finds an equal file with different metadata in a set" do
-      first = Gemma::StoredFile.new("same", "permanent", Gemma::FileMetadata.new(size_in_bytes: 1_i64))
-      second = Gemma::StoredFile.new("same", "permanent", Gemma::FileMetadata.new(size_in_bytes: 2_i64))
+      first = Gemma::StoredFile.new("same", "permanent", Gemma::FileMetadata.new(size_in_bytes: 1_u64))
+      second = Gemma::StoredFile.new("same", "permanent", Gemma::FileMetadata.new(size_in_bytes: 2_u64))
       raise "Expected equal files" unless first == second
       {first.hash == second.hash, Set{first}.includes?(second)}.should eq({true, true}),
         "Equal files must have equal hashes and match in a set. Got hashes #{first.hash} and #{second.hash}."

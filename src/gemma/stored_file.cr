@@ -150,23 +150,19 @@ module Gemma
       storage_holding_this_file.url_of_file_at(storage_location, **options)
     end
 
+    # Checks whether the storage still holds this file.
     def exists_in_storage? : Bool
       storage_holding_this_file.does_file_exist_at?(storage_location)
     end
 
-    # Uploads *io* to this file's location, overwriting its bytes, and
-    # returns the new file with metadata read from the new bytes.
-    #
-    # This works below the Grant layer: a record that holds this file keeps
-    # the old size_in_bytes, type and dimensions_in_pixels in its column, and its validators
-    # see those. To change a record's attachment, assign the new upload to
-    # the record (`user.avatar = io`) and save; that stores the bytes under
-    # a new storage_location, re-runs the validators, and deletes the old file after the
-    # commit.
+    # Overwrites the bytes at this location and returns a new StoredFile with
+    # fresh metadata. This leaves the database unchanged, so assign the upload
+    # to the record and save it when you need validation and updated columns.
     def replace_contents_with(io : IO) : StoredFile
       uploader_for_this_storage.upload_file(io, storage_location: storage_location)
     end
 
+    # Deletes the stored bytes and leaves this reference unchanged.
     def delete_from_storage : Nil
       storage_holding_this_file.delete_attached_location(storage_location)
     end
@@ -176,6 +172,7 @@ module Gemma
       Gemma::Uploader.new(storage_name)
     end
 
+    # Returns the configured storage named by this file.
     def storage_holding_this_file : Gemma::Storage::Base
       Gemma.find_storage_named(storage_name)
     end

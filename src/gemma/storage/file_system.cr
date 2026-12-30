@@ -3,11 +3,9 @@ require "./base"
 
 module Gemma
   module Storage
-    # Stores files under a directory on the local filesystem. Every location is
-    # resolved inside that directory: a location that would land outside it
-    # (`../`, an absolute path, a NUL byte, or a symlink inside the
-    # directory that points elsewhere) raises `Gemma::InvalidStorageLocationError`
-    # before anything is read or written.
+    # Stores files under a directory on the local filesystem. Rejects paths
+    # that escape the directory and every symlink below it, including links
+    # to other files in the same storage.
     #
     # The check runs before each operation, so a symlink created between
     # the check and the operation by someone with write access to the
@@ -35,7 +33,7 @@ module Gemma
       #
       # Raises `ArgumentError` when *subdirectory* is not a plain relative path
       # (it holds `..`, a NUL byte, or is absolute after its leading `/`)
-      # or when it resolves, through a symlink, outside *directory*.
+      # or when it contains a symlink.
       def initialize(@directory : String, @subdirectory : String? = nil, @delete_empty_directories : Bool = true, @file_permissions : UInt16 = DEFAULT_FILE_PERMISSIONS, @directory_permissions : UInt16 = DEFAULT_DIRECTORY_PERMISSIONS)
         @absolute_directory = File.expand_path(directory)
         @absolute_storage_directory = File.expand_path(relative_subdirectory || ".", @absolute_directory)
@@ -44,13 +42,13 @@ module Gemma
           Dir.mkdir_p(@absolute_directory, mode: directory_permissions.to_i32)
           # Check the part of the subdirectory that exists before creating the
           # rest, so a symlink there never gets a directory made through it.
-          unless does_subdirectory_stay_inside_directory?
-            raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} resolves outside #{directory.inspect} through a symlink")
+          if subdirectory_contains_symlink?
+            raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} contains a symlink")
           end
           Dir.mkdir_p(absolute_storage_directory, mode: directory_permissions.to_i32)
         end
-        unless does_subdirectory_stay_inside_directory?
-          raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} resolves outside #{directory.inspect} through a symlink")
+        if subdirectory_contains_symlink?
+          raise ArgumentError.new("FileSystem subdirectory #{subdirectory.inspect} contains a symlink")
         end
       end
 
@@ -60,7 +58,7 @@ module Gemma
 
       # Counts regular files removed without following links.
       def delete_files_modified_before(cutoff : Time) : UInt64
-        return 0_u64 unless does_subdirectory_stay_inside_directory?
+        return 0_u64 if subdirectory_contains_symlink?
         remove_expired_files(absolute_storage_directory, cutoff)
       end
 
@@ -124,10 +122,8 @@ module Gemma
         File.file?(absolute_path_of_file_at(storage_location))
       end
 
-      # Returns the absolute path of the file at *storage_location*, which is always inside
-      # `#absolute_storage_directory`. Raises `Gemma::InvalidStorageLocationError` for a location that
-      # would resolve anywhere else, by its text (`../`) or through a
-      # symlink.
+      # Returns the absolute path inside the storage directory. Raises
+      # InvalidStorageLocationError for an escape or any symlink below the root.
       def absolute_path_of_file_at(storage_location : String) : String
         root = Path[absolute_storage_directory]
         validate_storage_location(storage_location)
@@ -136,17 +132,18 @@ module Gemma
           raise InvalidStorageLocationError.new("location #{storage_location.inspect} resolves outside the storage directory")
         end
 
-        unless does_subdirectory_stay_inside_directory?
-          raise InvalidStorageLocationError.new("location #{storage_location.inspect}: the storage subdirectory leads outside #{directory.inspect} through a symlink")
+        if subdirectory_contains_symlink?
+          raise InvalidStorageLocationError.new("location #{storage_location.inspect}: the storage subdirectory contains a symlink")
         end
-        ensure_real_path_inside(resolved, root, storage_location)
+        if contains_symlink?(root, resolved)
+          raise InvalidStorageLocationError.new("location #{storage_location.inspect} contains a symlink")
+        end
         resolved.to_s
       end
 
-      # Returns a path for the file at *storage_location*. With a *subdirectory*, the path starts
-      # at the subdirectory (so *directory* can be the app's `public` folder);
-      # without one it is the absolute filesystem path. *host* is put in
-      # front of the path when given.
+      # Returns a path starting at *subdirectory*, prefixed by *host* if given.
+      # With a nil *subdirectory*, the address contains the absolute filesystem
+      # path for server use only. Keep it out of pages, even with a host.
       #
       # Each path segment is percent-encoded, so a location segment such as
       # `%2e%2e` stays a literal name in the URL instead of turning into `..`
@@ -166,22 +163,13 @@ module Gemma
         clean_empty_directories(file_path) if delete_empty_directories?
       end
 
-      # Resolves symlinks along *resolved* (as far as it exists) and raises
-      # `Gemma::InvalidStorageLocationError` unless the real path is inside the real
-      # storage directory.
-      private def ensure_real_path_inside(resolved : Path, root : Path, storage_location : String) : Nil
-        real_root = Path[File.realpath(root)]
-        existing = resolved
-        until File.exists?(existing) || File.symlink?(existing)
-          existing = existing.parent
+      # Check parents before children, including the leaf and dangling links.
+      private def contains_symlink?(root : Path, resolved : Path) : Bool
+        current = root
+        resolved.relative_to(root).parts.any? do |part|
+          current = current.join(part)
+          File.symlink?(current)
         end
-
-        real_existing = Path[File.realpath(existing)]
-        unless real_existing == real_root || real_existing.parents.includes?(real_root)
-          raise InvalidStorageLocationError.new("location #{storage_location.inspect} leads outside the storage directory through a symlink")
-        end
-      rescue error : File::Error
-        raise InvalidStorageLocationError.new("location #{storage_location.inspect} could not be resolved", cause: error)
       end
 
       # Removes empty directories from *file_path*'s parent upward, stopping
@@ -223,22 +211,10 @@ module Gemma
         end
       end
 
-      # Whether the deepest existing directory along *subdirectory* resolves,
-      # through any symlinks, inside *directory*. Checked at construction
-      # and again before every operation, so a subdirectory replaced by a symlink
-      # later is refused too.
-      private def does_subdirectory_stay_inside_directory? : Bool
-        return true unless relative_subdirectory
-
-        real_directory = Path[File.realpath(@absolute_directory)]
-        existing = Path[absolute_storage_directory]
-        until File.exists?(existing) || File.symlink?(existing)
-          existing = existing.parent
-        end
-        real_existing = Path[File.realpath(existing)]
-        real_existing == real_directory || real_existing.parents.includes?(real_directory)
-      rescue File::Error
-        false
+      # Check again on each operation in case a directory was replaced.
+      private def subdirectory_contains_symlink? : Bool
+        return false unless relative_subdirectory
+        contains_symlink?(Path[@absolute_directory], Path[absolute_storage_directory])
       end
 
       private def relative_subdirectory : String?

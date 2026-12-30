@@ -143,11 +143,16 @@ module Gemma
       end
 
       private def self.document_type(bytes : Bytes) : String?
-        if ascii_at?(bytes, 0, "%PDF-")
-          "application/pdf"
-        elsif svg?(bytes)
-          "image/svg+xml"
-        end
+        return "application/pdf" if ascii_at?(bytes, 0, "%PDF-")
+
+        head = String.new(bytes).scrub.lstrip('\uFEFF').lstrip
+        return unless head.starts_with?('<')
+        return text_type(bytes) if html_document?(head)
+
+        # Look throughout the sample. An incomplete internal subset or a
+        # punctuation mark in a comment cannot hide a later SVG tag.
+        return "image/svg+xml" if head.matches?(/<(?:[\p{L}\p{N}\p{M}_.-]+:)?svg[\s>\/]/i)
+        "application/xml" if head.starts_with?("<?") || head.starts_with?("<!--") || head.matches?(/\A<!doctype\b/i)
       end
 
       private def self.audio_type(bytes : Bytes) : String?
@@ -204,11 +209,25 @@ module Gemma
         end
       end
 
-      # Match the document root after the XML prologue anywhere in the sample.
-      private def self.svg?(bytes : Bytes) : Bool
-        head = String.new(bytes).scrub.lstrip("﻿").lstrip
-        return false unless head.starts_with?('<')
-        head.matches?(/\A(?:(?:<\?.*?\?>|<!--.*?-->|<!DOCTYPE(?:[^>"'\[]|"[^"]*"|'[^']*')*(?:\[(?:[^\]"']|"[^"]*"|'[^']*')*\]\s*)?>)\s*)*<(?:[\w.-]+:)?svg(?:[\s>\/])/mi)
+      # HTML keeps its plain-text download type even when it embeds SVG.
+      # Advance past each leading comment or processing instruction once.
+      private def self.html_document?(head : String) : Bool
+        bytes = head.to_slice
+        offset = 0
+        while opening = head.byte_index('<', offset)
+          if ascii_at?(bytes, opening, "<!--")
+            ending = head.byte_index("-->", opening + 4)
+            return false unless ending
+            offset = ending + 3
+          elsif ascii_at?(bytes, opening, "<?")
+            ending = head.byte_index("?>", opening + 2)
+            return false unless ending
+            offset = ending + 2
+          else
+            return head.byte_slice(opening).matches?(/\A<(?:!doctype\s+)?html(?:[\s>\/]|\z)/i)
+          end
+        end
+        false
       end
 
       # An MPEG audio frame header without an ID3 tag: 11 sync bits, then a
