@@ -295,12 +295,12 @@ module Gemma
       def copy_for_record(fresh_identity : Bool) : self
         copy = self.class.new(@build_file_attachment, fresh_identity ? nil : expected_column)
         copy.list_of_file_attachments.clear
-        list_of_file_attachments.each do |item|
+        list_of_file_attachments.each do |attachment|
           duplicate = @build_file_attachment.call
-          if ProtectAttachedFiles.needs_copy?(fresh_identity, item.is_file_in_temporary_storage?)
-            duplicate.attach_new_upload(item.attached_file!)
+          if ProtectAttachedFiles.needs_copy?(fresh_identity, attachment.is_file_in_temporary_storage?)
+            duplicate.attach_new_upload(attachment.attached_file!)
           else
-            duplicate.restore_attached_file(Gemma::StoredFile.from_json(item.attached_file!.to_json))
+            duplicate.restore_attached_file(Gemma::StoredFile.from_json(attachment.attached_file!.to_json))
           end
           copy.list_of_file_attachments << duplicate
         end
@@ -356,7 +356,7 @@ module Gemma
         return if list_of_replacements.empty? && !list_of_files_to_attach.empty?
         list_of_file_attachments.each do |previous|
           next unless previous.owns_draft?
-          previous.release_owned_draft unless list_of_replacements.any? { |item| item.attached_file == previous.attached_file }
+          previous.release_owned_draft unless list_of_replacements.any? { |replacement| replacement.attached_file == previous.attached_file }
         end
         @list_of_file_attachments = list_of_replacements
         @has_changed = true
@@ -370,9 +370,9 @@ module Gemma
 
       # Removes *file* from the list; it is deleted after commit.
       def remove_file(file : Gemma::StoredFile) : Nil
-        list_of_file_attachments.reject! do |item|
-          next false unless item.attached_file == file
-          item.release_owned_draft
+        list_of_file_attachments.reject! do |attachment|
+          next false unless attachment.attached_file == file
+          attachment.release_owned_draft
           true
         end
         @has_changed = true

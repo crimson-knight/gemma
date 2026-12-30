@@ -57,7 +57,8 @@ describe "Gemma 0.8 migration" do
   end
 
   it "runs the current caller without warnings" do
-    SnippetCompiler.run(File.read(CURRENT_CALLER)).should_succeed
+    result = SnippetCompiler.run(File.read(CURRENT_CALLER))
+    result.succeeded?.should be_true, result.summary
   end
 
   it "checks both sides of every upgrade table row against live declarations and type-checks the old calls" do

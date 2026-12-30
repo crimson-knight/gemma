@@ -39,7 +39,7 @@ class LintTest < Minitest::Test
   end
 
   def lint(root, base)
-    if (image = ENV["GEMMA_LINT_IMAGE"])
+    if (image = ENV["GEMMA_CI_IMAGE"] || ENV["GEMMA_LINT_IMAGE"])
       Open3.capture2e("docker", "run", "--rm", "-v", "#{root}:/app", image,
                       "amber-lsp", "check", "--since", base, "--root", "/app")
     else

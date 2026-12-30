@@ -44,6 +44,41 @@ class CiWorkflowTest < Minitest::Test
     assert_equal "macos-15", JOBS["mac"]["runs-on"]
     floor = YAML.safe_load(File.read("shard.yml")).fetch("crystal").split.fetch(1).delete_suffix(",")
     assert_match(/\Acrystallang\/crystal:#{Regexp.escape(floor)}@sha256:\h{64}\z/, JOBS["floor"]["steps"].last.dig("env", "FLOOR"))
+    assert_includes JOBS["floor"]["steps"].last.fetch("run"), 'CRYSTAL_WORKERS=1 crystal build --threads 1 "$source"'
+  end
+
+  def test_first_pull_request_uses_the_baseline_and_distinct_timing_artifacts
+    assert CI.fetch(true).key?("pull_request")
+    assert_equal 1, JOBS.values.count { |job| job["name"] == "Required checks" }
+    JOBS.each do |job, definition|
+      checkout = definition.fetch("steps").first.fetch("with")
+      assert_equal false, checkout["persist-credentials"], job
+      depth = %w[select lint].include?(job) ? 0 : 1
+      assert_equal depth, checkout.fetch("fetch-depth", 1), job
+    end
+    lint = JOBS.fetch("lint")
+    assert_equal "ruby scripts/check_lint_baseline.rb", lint.fetch("steps").last.fetch("run")
+    assert_equal "ruby scripts/toolchain_image.rb use", lint.fetch("steps")[1].fetch("run")
+    %w[documents specs].each do |job|
+      timings = JOBS[job].fetch("steps").last.fetch("with")
+      assert_equal 'timings-${{ strategy.job-index }}-${{ github.job }}', timings["name"]
+      assert_equal ".cc/junit/output.xml", timings["path"]
+      assert_equal true, timings["include-hidden-files"]
+    end
+  end
+
+  def test_toolchain_runs_use_the_verified_digest
+    %w[ci.yml library-release.yml].each do |workflow|
+      WORKFLOWS.fetch(workflow).fetch("jobs").each_value do |job|
+        commands = job.fetch("steps").map { |step| step["run"] }.compact
+        commands.grep(/docker run --rm/).each do |command|
+          next if command.include?('"$FLOOR"')
+
+          assert_includes commands.take(commands.index(command)), "ruby scripts/toolchain_image.rb use"
+          assert_includes command, '"$GEMMA_CI_IMAGE"'
+        end
+      end
+    end
   end
 
   def test_permissions_pins_and_budgets

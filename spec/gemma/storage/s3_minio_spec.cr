@@ -72,15 +72,34 @@ require "../../spec_helper"
         io.pos.should eq(0)
         io.gets_to_end.should eq(content)
 
-        presigned_uri = URI.parse(storage.url_of_file_at(id, expires_in: 5.minutes))
-        presigned = HTTP::Client.new(presigned_uri).get(presigned_uri.request_target)
-        presigned.status_code.should eq(200)
-        presigned.body.should eq(content)
-        presigned.headers["Content-Disposition"].should eq(Gemma::ContentDisposition.header_to_show_in_browser("résumé photo.jpg"))
+        # Consume the body while WebMock still holds the live connection open.
+        HTTP::Client.get(storage.url_of_file_at(id, expires_in: 5.minutes)) do |response|
+          response.status_code.should eq(200)
+          response.body_io.gets_to_end.should eq(content)
+          response.headers["Content-Type"].should eq("application/octet-stream")
+          response.headers["Content-Disposition"].should eq(Gemma::ContentDisposition.header_to_download("résumé photo.jpg"))
+        end
 
         storage.delete_file_at(id)
         storage.does_file_exist_at?(id).should be_false
         expect_raises(Gemma::FileNotFoundInStorageError, "file #{id.inspect} not found on storage") { storage.open_file_for_reading(id) }
+      end
+    end
+
+    it "serves recognized JPEG bytes inline through a presigned URL" do
+      with_minio_storage do |_settings, _bucket, storage|
+        content = fixture_bytes("baseline.jpg")
+        metadata = Gemma::FileMetadata.new(original_filename: "résumé photo.jpg")
+        id = "nested dir/résumé photo.jpg"
+        storage.write_file(IO::Memory.new(content), id, metadata)
+
+        HTTP::Client.get(storage.url_of_file_at(id, expires_in: 5.minutes)) do |response|
+          response.status_code.should eq(200)
+          response.body_io.gets_to_end.to_slice.should eq(content)
+          response.headers["Content-Type"].should eq("image/jpeg")
+          response.headers["Content-Disposition"].should eq(Gemma::ContentDisposition.header_to_show_in_browser("résumé photo.jpg"))
+        end
+        storage.delete_file_at(id)
       end
     end
 

@@ -18,7 +18,8 @@ describe "migration diagnostics for APIs that cannot be forwarded" do
           #{declaration}
         end
         CRYSTAL
-      result.should_fail_with(replacement)
+      result.exit_code.should eq(1), result.summary
+      result.output.should contain(replacement)
     end
   end
 end

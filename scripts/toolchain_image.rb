@@ -3,7 +3,7 @@
 # Publishes and fetches the finished CI toolchain image.
 #
 #   ruby scripts/toolchain_image.rb publish  # build ci/ and push it, once per content
-#   ruby scripts/toolchain_image.rb use      # pull the pinned image and tag it gemma-ci
+#   ruby scripts/toolchain_image.rb use      # export the verified digest in CI or tag it gemma-ci locally
 #
 # The image carries the digest of the ci/ directory it was built from as a
 # label, so a job can tell whether the pinned image still matches the files.
@@ -69,7 +69,7 @@ class ToolchainImage
     raise Stop, "#{PIN_FILE} must hold exactly one line of the form #{NAME}@sha256:<64 hex digits>."
   end
 
-  def use
+  def use(github_env: nil)
     reference = pinned_reference
     current = content_digest
     run!("docker", "pull", "--quiet", reference)
@@ -79,7 +79,11 @@ class ToolchainImage
                   "and ci/ is now #{current}. #{what_to_do}"
     end
 
-    run!("docker", "tag", reference, LOCAL_TAG)
+    if github_env
+      File.open(github_env, "a") { |file| file.puts "GEMMA_CI_IMAGE=#{reference}" }
+    else
+      run!("docker", "tag", reference, LOCAL_TAG)
+    end
     @out.puts "Using #{reference}"
     reference
   end
@@ -152,7 +156,8 @@ if $PROGRAM_NAME == __FILE__
   abort "usage: ruby scripts/toolchain_image.rb publish|use" unless %w[publish use].include?(command)
 
   begin
-    ToolchainImage.new(File.expand_path("..", __dir__)).public_send(command)
+    image = ToolchainImage.new(File.expand_path("..", __dir__))
+    command == "use" ? image.use(github_env: ENV["GITHUB_ENV"]) : image.publish
   rescue ToolchainImage::Stop => e
     abort e.message
   end

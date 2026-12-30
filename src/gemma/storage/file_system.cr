@@ -69,11 +69,11 @@ module Gemma
         return count if File.symlink?(folder)
         Dir.each_child(folder) do |child|
           path = File.join(folder, child)
-          next unless info = File.info?(path, follow_symlinks: false)
-          if info.directory?
+          next unless entry_info = File.info?(path, follow_symlinks: false)
+          if entry_info.directory?
             count += remove_expired_files(path, cutoff)
             remove_empty_directory(path) if delete_empty_directories?
-          elsif info.file? && info.modification_time < cutoff && File.delete?(path)
+          elsif entry_info.file? && entry_info.modification_time < cutoff && File.delete?(path)
             count += 1
           end
         end

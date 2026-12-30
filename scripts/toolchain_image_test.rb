@@ -94,6 +94,18 @@ class ToolchainImageTest < Minitest::Test
     assert_equal ["docker", "tag", PINNED, "gemma-ci"], @commands.last
   end
 
+  def test_ci_exports_only_the_verified_digest_to_later_steps
+    pin PINNED
+    env = path("github_env")
+    File.write(env, "EXISTING=true\n")
+    error = assert_raises(ToolchainImage::Stop) { image(label: "0" * 64).use(github_env: env) }
+    assert_includes error.message, "and ci/ is now #{digest}."
+    assert_equal "EXISTING=true\n", File.read(env)
+    image(label: digest).use(github_env: env)
+    assert_equal "EXISTING=true\nGEMMA_CI_IMAGE=#{PINNED}\n", File.read(env)
+    refute @commands.any? { |command| command[1] == "tag" }
+  end
+
   def test_use_stops_when_ci_moved_on_from_the_pinned_image
     pin PINNED
     error = assert_raises(ToolchainImage::Stop) { image(label: "0" * 64).use }

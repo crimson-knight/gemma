@@ -39,7 +39,7 @@ describe "Gemma plugins" do
         AvatarUploader.read_dimensions_in_pixels_of(IO::Memory.new)
         CRYSTAL
 
-      result.should_succeed
+      result.succeeded?.should be_true, result.summary
     end
 
     it "accepts a custom metadata reader" do
@@ -53,7 +53,7 @@ describe "Gemma plugins" do
         DocumentUploader.upload_to_storage_named("temporary", IO::Memory.new)
         CRYSTAL
 
-      result.should_succeed
+      result.succeeded?.should be_true, result.summary
     end
 
     it "uses included features immediately" do
@@ -65,7 +65,7 @@ describe "Gemma plugins" do
         DocumentUploader.detect_mime_type_of(IO::Memory.new)
         CRYSTAL
 
-      result.should_succeed
+      result.succeeded?.should be_true, result.summary
     end
 
     it "loads the built-in database column representation" do
@@ -76,7 +76,7 @@ describe "Gemma plugins" do
         DocumentUploader::FileAttachment.load_from_database_column(nil).json_for_database_column
         CRYSTAL
 
-      result.should_succeed
+      result.succeeded?.should be_true, result.summary
     end
   end
 end

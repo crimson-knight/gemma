@@ -331,7 +331,7 @@ end
 
 describe "Grant attachment proof" do
   it "keeps every attachment rule through the bounded walk" do
-    raise "Expected Grant's SQLite engine" unless Grant.settings.sqlite_engine == :grant
+    Grant.settings.sqlite_engine.should eq(:grant)
     AttachmentWalk.new.run
   end
 end

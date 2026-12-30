@@ -39,12 +39,12 @@ jobs:
           persist-credentials: false
       - run: ruby scripts/toolchain_image.rb use
       - name: Verify the tag, move one pin and show the lock diff
-        run: ruby scripts/check_library_release.rb docker run --rm -v "$PWD":/app gemma-ci
+        run: ruby scripts/check_library_release.rb docker run --rm -v "$PWD":/app "$GEMMA_CI_IMAGE"
       - name: Check the release alongside Gemma
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          docker run --rm -v "$PWD":/app -e TARGET -e LIBRARY gemma-ci sh -ec '
+          docker run --rm -v "$PWD":/app -e TARGET -e LIBRARY "$GEMMA_CI_IMAGE" sh -ec '
             minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
             mkdir -p .cc
             : > .cc/release.cr

@@ -42,14 +42,18 @@ minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
 crystal-alpha spec
 crystal-alpha spec --order random
 crystal-alpha tool format --check src spec examples
-amber-lsp check --since origin/master --root "$PWD"
+BASE=$(git rev-parse origin/master) ruby scripts/check_lint_baseline.rb
 ruby scripts/ci_spec_parts.rb
 ruby -e 'Dir["scripts/*_test.rb"].sort.each { |file| require File.expand_path(file) }'
 crystal-alpha docs
 ```
 
 To repeat a shuffled run, pass the printed seed to `--order`. Fetch the base
-branch before linting and substitute its commit for origin/master as needed.
+branch before linting. The lint job runs amber-lsp against the 0.8 release
+base and compares counts in `scripts/lint_baseline.txt`. Later changes also
+need clean diagnostics against the PR base, including previously listed
+methods. After adding proof, run `ruby scripts/check_lint_baseline.rb --write`
+to remove resolved entries. The command refuses new or increased findings.
 
 ## Key Implementation Details
 
