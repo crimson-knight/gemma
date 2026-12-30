@@ -1,14 +1,13 @@
 # Loads Grant on a SQLite file database for the specs that exercise
 # `Gemma::Grant` against a real ORM, and defines the models they share.
 require "./spec_helper"
-require "sqlite3"
 require "grant"
-require "grant/adapter/sqlite"
+require "grant/adapter/sqlite/grant_engine"
 require "../src/gemma/grant"
 
 GRANT_SPEC_DATABASE_PATH = File.join(Dir.tempdir, "gemma-grant-spec-#{Process.pid}.db")
 
-Grant::Connections << Grant::Adapter::Sqlite.new(name: "sqlite", url: "sqlite3://#{GRANT_SPEC_DATABASE_PATH}")
+Grant::Connections << Grant::Adapter::Sqlite.new(name: "sqlite", url: "sqlite3:#{GRANT_SPEC_DATABASE_PATH}")
 
 class IntegrationUser < Grant::Base
   connection sqlite

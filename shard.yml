@@ -8,25 +8,17 @@ authors:
   - Mick Wout <wout@mick-wout.com>
   - Amber Team and Contributors <amberframework.org>
 
-crystal: ">= 1.21.0, < 2.0.0"
+crystal: ">= 1.22.3, < 2.0.0"
 
 license: MIT
 
 repository: https://github.com/crimson-knight/gemma
 
 development_dependencies:
-  ameba:
-    github: crystal-ameba/ameba
-    # Crystal 1.21 compatibility (Ameba 1.7.0-dev); the same commit Grant uses.
-    commit: cdd58b34b0d8a9c785d67183a7a8f07541549e55
   webmock:
     github: manastech/webmock.cr
     # v0.14.0
     commit: 42b347cdd64e13193e46167a03593944ae2b3d20
   grant:
     github: crimson-knight/grant
-    commit: da1e06161148f156dbce262a4a4efcb39cba5ba4
-  sqlite3:
-    github: crystal-lang/crystal-sqlite3
-    # v0.23.0, which matches Grant's driver and resolves against db 0.14.
-    commit: 271a1314a6c64e6c3d98942a39bf1b3e8326b190
+    commit: 2d187a4f2e6a9daa7664a34aa90c6786dc3f46b2 # v0.32.6

@@ -15,9 +15,15 @@ This is a fork from [JetRockets](https://github.com/jetrockets/shrine.cr)
    dependencies:
      gemma:
        github: crimson-knight/gemma
+       commit: fc63bfa2528f16176c9af01a566121771595f7f2
    ```
 
-2. Run `shards install`
+2. Run `minecart install`, review and commit `shard.lock`, then use
+   `minecart install --frozen` in CI. Gemma has zero runtime dependencies.
+
+This release requires Crystal 1.22.3 or later in the 1.x series
+(`>= 1.22.3, < 2.0.0`). Earlier releases accepted Crystal 1.21.0 and later
+(`>= 1.21.0, < 2.0.0`). The test suite uses Crystal Alpha 1.22.3.
 
 ## Usage
 
@@ -161,20 +167,30 @@ storage.url("photo.jpg", expires_in: 1.hour)
 
 #### Grant
 
-`require "gemma/grant"` adds attachments to Grant models. Each macro
-declares its `<name>_data` column (TEXT, holding the file's JSON), so the
-table needs that column and the model does not declare it.
+Add [Grant 0.32.6](GRANT_INTEGRATION.md) to the app's dependencies.
+The example uses Grant's own SQLite engine. An Amber app that already
+registers `primary` in `config/database.cr` can reuse that connection.
+Each macro declares a `<name>_data` column that holds JSON as TEXT.
+Add that column to the table and let the macro define it on the model.
 
 <!-- The block below is compiled by spec/probes/json_any_probe_spec.cr. -->
 ```crystal
+require "gemma"
+require "grant"
+require "grant/adapter/sqlite/grant_engine"
 require "gemma/grant"
 
+Grant::Connections << Grant::Adapter::Sqlite.new(name: "primary", url: "sqlite3:./db/development.db")
+
 class User < Grant::Base
+  connection primary
+  table users
+
   include Gemma::Grant::Attachable
   include Gemma::Grant::AttachmentValidators
 
   column id : Int64, primary: true
-  column name : String?
+  column first_name : String?
 
   # Single file attachment; declares `avatar_data`.
   has_one_attached :avatar
@@ -187,10 +203,11 @@ class User < Grant::Base
   validates_attachment_count_of :documents, maximum: 10
 end
 
-user = User.new(name: "John")
-user.avatar = File.open("avatar.jpg")          # cached now
-user.documents = [File.open("doc1.pdf"), File.open("doc2.pdf")]
-user.save                                      # promoted, column written
+user = User.new(first_name: "John")
+File.open("avatar.jpg") { |file| user.avatar = file }
+File.open("doc1.pdf") { |file| user.add_document(file) }
+File.open("doc2.pdf") { |file| user.add_document(file) }
+user.save! # Promote the cached files and write the columns.
 
 user.avatar_url
 user.documents.map(&.url)

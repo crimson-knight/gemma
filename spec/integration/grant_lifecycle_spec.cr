@@ -460,9 +460,8 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
     it "still compile, with a deprecation warning naming the replacement" do
       result = SnippetCompiler.check <<-CRYSTAL
         require "gemma"
-        require "sqlite3"
         require "grant"
-        require "grant/adapter/sqlite"
+        require "grant/adapter/sqlite/grant_engine"
         require "gemma/grant"
         Grant::Connections << Grant::Adapter::Sqlite.new(name: "sqlite", url: "sqlite3::memory:")
 

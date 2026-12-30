@@ -1,27 +1,27 @@
 version: 2.0
 shards:
-  ameba:
-    git: https://github.com/crystal-ameba/ameba.git
-    version: 1.7.0-dev+git.commit.cdd58b34b0d8a9c785d67183a7a8f07541549e55
-    checksum: git-tree:5fe9fbff073fc9a41923f19d8a43b9b35a528ac8
+  beryl:
+    git: https://github.com/amberframework/beryl.git
+    version: 0.2.14
+    checksum: sha256-v2:3a8f5e5f371e3b407eb89e41dea8ebdc6aeeae0c48af4a550aa4fcc85e2492e2
 
   db:
     git: https://github.com/crystal-lang/crystal-db.git
-    version: 0.14.0
-    checksum: git-tree:3f3d464ddf96815f507434082245eb632ca65bf4
+    version: 0.15.0
+    checksum: sha256-v2:e7bed32e11b4d05384a5f2795808ac86682594a390c3c7b5a12d7e961f7b07f8
 
   grant:
     git: https://github.com/crimson-knight/grant.git
-    version: 0.23.4+git.commit.da1e06161148f156dbce262a4a4efcb39cba5ba4
-    checksum: git-tree:213b5f908e64b0763988aae82976c5a545d06529
+    version: 0.32.6+git.commit.2d187a4f2e6a9daa7664a34aa90c6786dc3f46b2
+    checksum: sha256-v2:c29116f168a3e5a4efda8b04d4a27988ac8d15a54de0cf37b5d622a33e706284
 
-  sqlite3:
-    git: https://github.com/crystal-lang/crystal-sqlite3.git
-    version: 0.23.0+git.commit.271a1314a6c64e6c3d98942a39bf1b3e8326b190
-    checksum: git-tree:cd690e6e4af55046e3064c2d4ab1d17852be3fec
+  mica:
+    git: https://github.com/amberframework/mica.git
+    version: 0.10.6
+    checksum: sha256-v2:a4d4122ca665db1ee2a15699b2aba8134ac1e8b1e15720e0940b8bbb81d4e58d
 
   webmock:
     git: https://github.com/manastech/webmock.cr.git
     version: 0.14.0+git.commit.42b347cdd64e13193e46167a03593944ae2b3d20
-    checksum: git-tree:f35a0c6ac5700bd920c5cdf1548024438bb3aa6b
+    checksum: sha256-v2:2fe252d80a8fd7e17ccc162d100ad7bdd7d3b537beb0625fc95df14e6def00a1
 

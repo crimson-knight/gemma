@@ -1,0 +1,37 @@
+name: image
+
+# Publishes the finished toolchain image the other workflows pull.
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "ci/**"
+      - "scripts/toolchain_image.rb"
+      - ".github/workflows/image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolchain-image
+
+jobs:
+  publish:
+    if: github.repository == 'crimson-knight/gemma'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Sign in to the container registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push the image for this ci/ content
+        run: ruby scripts/toolchain_image.rb publish

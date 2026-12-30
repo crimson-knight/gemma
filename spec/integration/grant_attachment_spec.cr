@@ -15,6 +15,10 @@ end
 describe "Gemma::Grant::Attachable on a real Grant model" do
   before_each { reset_storages }
 
+  it "uses Grant's own SQLite engine" do
+    Grant.settings.sqlite_engine.should eq(:grant)
+  end
+
   describe "has_one_attached" do
     it "accepts an IO object" do
       user = IntegrationUser.new(first_name: "John")

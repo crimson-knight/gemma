@@ -34,71 +34,21 @@ Gemma is a Crystal file attachment toolkit inspired by Ruby's Shrine gem. It pro
 
 ## Build and Test Commands
 
-```bash
-# Install dependencies
-shards install
+Use Crystal Alpha 1.22.3-incremental-12, Minecart 2025.11.25.15 and amber-lsp from Amber CLI 2.0.33.
+The suite uses Crystal's standard spec framework. Run from the checkout root.
 
-# Run tests
-crystal spec
-
-# Run specific test file
-crystal spec spec/gemma/grant/simple_attachable_spec.cr
-
-# Run with verbose output
-crystal spec --verbose
-
-# Check code quality with Ameba linter
-./bin/ameba
-
-# Build for release (if creating a binary)
-crystal build src/gemma.cr --release
+```sh
+minecart install --frozen --skip-postinstall --skip-ai-docs --skip-ai-assistant
+crystal-alpha spec
+crystal-alpha spec --order random
+crystal-alpha tool format --check src spec examples
+amber-lsp check --since origin/master --root "$PWD"
+crystal-alpha docs
 ```
 
-## Development Workflow
-
-### 1. Setting Up Development Environment
-
-```bash
-# Clone the repository
-git clone https://github.com/crimson-knight/gemma.git
-cd gemma
-
-# Install dependencies
-shards install
-
-# Create a new branch for your work
-git checkout -b feature/your-feature-name
-```
-
-### 2. Running Tests
-
-The project uses Spectator testing framework. Tests are located in the `spec/` directory.
-
-```bash
-# Run all tests
-crystal spec
-
-# Run tests matching a pattern
-crystal spec --example "UploadedFile"
-
-# Run with seed for reproducible test order
-crystal spec --seed 12345
-```
-
-### 3. Code Quality
-
-The project uses Ameba for linting:
-
-```bash
-# Run linter
-./bin/ameba
-
-# Run on specific files
-./bin/ameba src/gemma/grant/attachable.cr
-
-# Generate config
-./bin/ameba --gen-config
-```
+The default-order suite is available locally with `crystal-alpha spec`.
+To repeat a shuffled run, pass the printed seed to `--order`. Fetch the base
+branch before linting. Substitute its commit for `origin/master` when needed.
 
 ## Key Implementation Details
 
@@ -136,7 +86,9 @@ end
 
 ### Grant ORM Integration
 
-The Grant integration is fully implemented with these key features:
+Grant 0.32.6 provides its own SQLite engine. Load
+`grant/adapter/sqlite/grant_engine` and reuse the app's primary connection.
+See [Grant setup](GRANT_INTEGRATION.md) for the migration and storage settings.
 
 1. **Attachment Macros**: `has_one_attached` and `has_many_attached`
 2. **Validation System**: File size, content type, dimensions, presence
@@ -146,6 +98,9 @@ The Grant integration is fully implemented with these key features:
 Example usage:
 ```crystal
 class User < Grant::Base
+  connection primary
+  table users
+
   include Gemma::Grant::Attachable
 
   column id : Int64, primary: true
@@ -197,17 +152,9 @@ Crystal macros differ from Ruby metaprogramming:
 - **src/gemma/storage/**: Storage adapter implementations
 - **src/gemma/grant/attachable.cr**: Grant ORM integration macros
 - **src/gemma/grant/validators.cr**: Validation helpers
-- **spec/**: Test files using Spectator framework
+- **spec/**: Crystal specs
 - **examples/**: Usage examples for different scenarios
 - **GRANT_COMPLETE_GUIDE.md**: Comprehensive Grant integration documentation
-
-## Known Issues and Workarounds
-
-1. **Directory cleanup test disabled**: Test at line 170-177 in `spec/gemma/storage/file_system_spec.cr` is pending due to architectural issues with directory removal
-
-2. **SQLite dependency in tests**: Some Grant tests require SQLite which may not be available. Mock-based tests are used as alternative.
-
-3. **Crystal version compatibility**: Requires Crystal >= 1.0.0, < 2.0.0
 
 ## Debugging Tips
 
@@ -239,9 +186,12 @@ Similar pattern, adapt to Lucky's parameter handling.
 
 ## CI/CD Considerations
 
-- Tests should pass on Crystal 1.0+ 
-- Guardian.yml configured for continuous testing
-- Ameba linting should pass (except known exclusions in .ameba.yml)
+- Each pull request runs the suite once in shuffled order, then runs
+  `examples/grant_usage.cr` and `examples/grant_with_validations.cr`.
+  A separate run exercises `spec/gemma/storage/s3_minio_spec.cr` against MinIO.
+- The lint job checks formatting and runs `amber-lsp check` against the pull
+  request base or the previous push tip. Blocking findings fail the job.
+- `guardian.yml` runs the corresponding specs when source or spec files change.
 
 ## Useful Chroma Memory Lookups
 
@@ -258,7 +208,7 @@ The Grant integration documentation has been stored in Chroma memory. To retriev
 2. Create feature branch
 3. Write tests for new features
 4. Ensure all tests pass
-5. Run Ameba linter
+5. Run the amber-lsp command above
 6. Submit pull request
 
 ## Support and Resources
@@ -272,7 +222,7 @@ The Grant integration documentation has been stored in Chroma memory. To retriev
 
 ### Test a specific feature
 ```bash
-crystal spec --example "has_one_attached"
+crystal-alpha spec --example "has_one_attached"
 ```
 
 ### Check what's in uploads directory
@@ -282,13 +232,13 @@ ls -la uploads/
 
 ### Run Grant integration tests
 ```bash
-crystal spec spec/gemma/grant/
+crystal-alpha spec spec/integration/grant_attachment_spec.cr spec/integration/grant_lifecycle_spec.cr
 ```
 
-### Verify examples compile
+### Run the Grant examples
 ```bash
-crystal build examples/grant_usage.cr
-crystal build examples/grant_with_validations.cr
+crystal-alpha run examples/grant_usage.cr
+crystal-alpha run examples/grant_with_validations.cr
 ```
 
 ## Architecture Decisions

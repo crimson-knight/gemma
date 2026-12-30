@@ -14,16 +14,6 @@ end
 # (`column avatar_data : JSON::Any?`) did not compile.
 describe "json_any probe" do
   it "compiles the Grant model the README documents" do
-    result = SnippetCompiler.check <<-CRYSTAL
-      require "gemma"
-      require "sqlite3"
-      require "grant"
-      require "grant/adapter/sqlite"
-      Grant::Connections << Grant::Adapter::Sqlite.new(name: "sqlite", url: "sqlite3::memory:")
-
-      #{readme_grant_example}
-      CRYSTAL
-
-    result.should_succeed
+    SnippetCompiler.check(readme_grant_example).should_succeed
   end
 end
