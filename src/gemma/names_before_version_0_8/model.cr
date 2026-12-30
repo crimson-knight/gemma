@@ -48,7 +48,7 @@ module Gemma
         end
 
         @[Deprecated("Use `list_of_{{ attachment_name.id }}=` instead")]
-        def {{ attachment_name.id }}=(values : Array) : Nil
+        def {{ attachment_name.id }}=(values : Array(Input)) : Nil forall Input
           self.list_of_{{ attachment_name.id }} = values
         end
 
@@ -63,7 +63,7 @@ module Gemma
         end
 
         @[Deprecated("Use `add_{{ singular.id }}(file:)` instead")]
-        def add_{{ singular.id }}(*, value) : Nil
+        def add_{{ singular.id }}(*, value : Input) : Nil forall Input
           add_{{ singular.id }}(value)
         end
       end
@@ -71,27 +71,27 @@ module Gemma
 
     abstract class TrackedAttachment(T)
       @[Deprecated("Use `delete_replaced_files_after_commit` instead")]
-      def commit_save
+      def commit_save : Nil
         delete_replaced_files_after_commit
       end
 
       @[Deprecated("Use `delete_all_files_after_record_is_deleted` instead")]
-      def commit_destroy
+      def commit_destroy : Nil
         delete_all_files_after_record_is_deleted
       end
 
       @[Deprecated("Use `has_changed?` instead")]
-      def changed?
+      def changed? : Bool
         has_changed?
       end
 
       @[Deprecated("Use `move_files_before_save` instead")]
-      def prepare_save(column_before : T)
+      def prepare_save(column_before : T) : RecordedSave(T)
         move_files_before_save(column_before)
       end
 
       @[Deprecated("Use `restore_state_after_rollback` instead")]
-      def undo(entry : RecordedSave(T))
+      def undo(entry : RecordedSave(T)) : T
         restore_state_after_rollback(entry)
       end
     end

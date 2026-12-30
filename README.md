@@ -155,7 +155,12 @@ You can tell S3 storage to make uploads public:
 storage = Gemma::Storage::S3.new(bucket_name: "bucket_name", client: client, are_files_public: true)
 ```
 
-`#url_of_file_at` returns a presigned GET URL valid for one day; pass `expires_in:` (a `Time::Span`
+S3 reads stop at 5 GiB by default. Set `maximum_download_size_in_bytes:`
+on the S3 storage to change this limit. A larger object raises
+`Gemma::FileExceedsMaximumSizeError`.
+
+Public storage returns a plain URL. For private objects, `#url_of_file_at`
+returns a presigned GET URL valid for one day. Pass `expires_in:` (a `Time::Span`
 or seconds) to change that:
 
 ```crystal
@@ -202,7 +207,7 @@ class User < Grant::Base
   # Multiple file attachments; declares `documents_data`.
   has_many_attached_files :documents
 
-  validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000
+  validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000_u64
   validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/jpeg", "image/png"]
   validates_attached_file_count_of :documents, maximum_number_of_files: 10
 end
@@ -245,17 +250,17 @@ A cached reference works like a bearer token: whoever holds its id can
 attach that cached file. The ids are 128 random bits, so keep them in the
 form that uploaded the file and out of logs and URLs. A form can reuse its temporary reference until cleanup.
 
-At app start and daily, call `Gemma.delete_files_older_than(2.days)` with
+At app start and daily, call `Gemma.delete_temporary_files_older_than(2.days)` with
 an age longer than a form or a retry can stay open. Memory and FileSystem
 return the number of older temporary files deleted. Disk cleanup skips
 symbolic links. For S3 temporary storage, set a bucket lifecycle rule.
 
-A blank string or an empty file field keeps the attachment. Call
+A blank string or a nameless, zero-byte field keeps the file. A nameless part with bytes uploads normally. Call
 `user.remove_avatar` to clear it. If another writer changed that attachment
 since the row was loaded, `save` returns `false`. The message in
 `user.errors[:avatar]` is “was changed by someone else; reload and try again”.
 Show the conflict before calling `reload`, which discards pending edits.
-A rollback keeps edits available for another save.
+A rollback keeps edits available for another save. After a reload takes another writer’s version, rollback restores the original attachment and releases the displaced draft.
 
 Use `dup` for a new record with its own files. It copies bytes to temporary
 storage, so it can perform I/O and raise. Use `clone` for another draft of
@@ -351,8 +356,16 @@ DocumentUploader.upload_to_storage_named("permanent", file).mime_type # => "appl
 | `ContentTypeDeclaredByClient` | The client's declared `Content-Type`. |
 
 `FilenameExtension` and `ContentTypeDeclaredByClient` are the client's claims, so Gemma uses them only for
-bytes the sniffer does not recognize, and answers `application/octet-stream`
-instead of a type a browser runs (HTML, XHTML, XML, SVG, JavaScript).
+bytes the sniffer does not recognize. Gemma keeps PNG, JPEG, GIF, WebP and
+other image/, audio/, video/ and font/ types whose names contain neither
+xml nor svg. It also keeps application/pdf, application/zip, application/json,
+text/plain, text/csv and the Microsoft Office document types for DOC, DOCX,
+XLS, XLSX, PPT and PPTX. Every other claim becomes `application/octet-stream`.
+
+Both external commands have a 10-second deadline and a 64 KiB output cap.
+Gemma runs `identify` on the first frame of recognized PNG, JPEG, GIF,
+WebP, BMP and TIFF content. It uses ping mode and limits memory to 256 MiB,
+mapped memory to 512 MiB and disk to 1 GiB.
 
 ### Custom metadata
 

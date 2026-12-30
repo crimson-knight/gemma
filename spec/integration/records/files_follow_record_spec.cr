@@ -87,6 +87,8 @@ describe "Files follow their record" do
     accepted.should eq({cover: false, pages: false}), "Expected both stale saves to return false, got #{accepted}"
     single.errors[:cover].should eq(["was changed by someone else; reload and try again"])
     list.errors[:pages].should eq(["was changed by someone else; reload and try again"])
+    single.errors[:base].should be_empty
+    list.errors[:base].should be_empty
     single.errors[0].should be_a(Grant::Error)
     list.errors[0].should be_a(Grant::Error)
     row.cover.should eq(book.cover)

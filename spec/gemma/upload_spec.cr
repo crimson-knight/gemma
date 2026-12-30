@@ -24,8 +24,8 @@ private class ForwardOnlyIO < IO
 end
 
 private class FiveMegabyteUploader < Gemma::Uploader
-  def maximum_file_size_in_bytes : Int64?
-    5_000_000_i64
+  def maximum_file_size_in_bytes : UInt64?
+    5_000_000_u64
   end
 end
 
@@ -34,6 +34,29 @@ private record MultipartPart, file : File, filename : String?, headers : HTTP::H
 
 describe "Gemma.upload_to_storage_named" do
   before_each { reset_storages }
+
+  it "stores unnamed bytes from the start and keeps the file for an empty field" do
+    attachment = Gemma::FileAttachment.new
+    {nil, "", " "}.each do |filename|
+      file = tempfile("payload")
+      empty = tempfile("")
+      begin
+        part = MultipartPart.new(file, filename, HTTP::Headers.new)
+        file.read_byte
+        Gemma::FileAttachment.empty_form_field?(part).should be_false
+        file.pos.should eq(0)
+        attachment.attach_new_upload(part)
+        draft = attachment.attached_file!
+        draft.open_for_reading(&.gets_to_end).should eq("payload")
+        draft.original_filename.should be_nil
+        attachment.attach_new_upload(MultipartPart.new(empty, filename, HTTP::Headers.new)).should eq(draft)
+        empty.pos.should eq(0)
+      ensure
+        Gemma.remove_temporary_file(file)
+        Gemma.remove_temporary_file(empty)
+      end
+    end
+  end
 
   it "records size and MIME type read from the bytes" do
     uploaded_file = uploader.upload_file(image)
@@ -62,7 +85,7 @@ describe "Gemma.upload_to_storage_named" do
     it "refuses a 6 MB upload past a 5,000,000-byte limit and stores nothing" do
       six_megabytes = IO::Memory.new(Bytes.new(6_000_000, 0x61_u8))
 
-      expect_raises(Gemma::FileExceedsMaximumSizeError) do
+      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 5000000-byte limit") do
         FiveMegabyteUploader.new("permanent").upload_file(six_megabytes)
       end
 
@@ -76,7 +99,7 @@ describe "Gemma.upload_to_storage_named" do
     it "keeps the existing file when a replacement is too large" do
       original = uploader.upload_file(fakeio("12345"))
 
-      expect_raises(Gemma::FileExceedsMaximumSizeError) do
+      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 5-byte limit") do
         uploader.upload_file(fakeio("123456"), storage_location: original.storage_location, maximum_file_size_in_bytes: 5_i64)
       end
 
@@ -87,7 +110,7 @@ describe "Gemma.upload_to_storage_named" do
       with_file_system_storages do |_root|
         original = uploader.upload_file(fakeio("12345"))
 
-        expect_raises(Gemma::FileExceedsMaximumSizeError) do
+        expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 1000000-byte limit") do
           uploader.upload_file(IO::Memory.new("x" * 2_000_000), storage_location: original.storage_location, maximum_file_size_in_bytes: 1_000_000_i64)
         end
 
@@ -99,7 +122,7 @@ describe "Gemma.upload_to_storage_named" do
     end
 
     it "takes a limit per call" do
-      expect_raises(Gemma::FileExceedsMaximumSizeError) do
+      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 4-byte limit") do
         uploader.upload_file(fakeio("12345"), maximum_file_size_in_bytes: 4_i64)
       end
     end
@@ -107,7 +130,7 @@ describe "Gemma.upload_to_storage_named" do
     it "applies to promotion from another storage" do
       cached = uploader("temporary").upload_file(fakeio("12345"))
 
-      expect_raises(Gemma::FileExceedsMaximumSizeError) do
+      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 4-byte limit") do
         uploader("permanent").upload_file(cached, maximum_file_size_in_bytes: 4_i64)
       end
       memory_storage("permanent").contents_by_storage_location.should be_empty

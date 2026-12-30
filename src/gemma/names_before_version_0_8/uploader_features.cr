@@ -9,7 +9,7 @@ module Gemma
 
   class ReplayFirstBytesThenRestIO
     @[Deprecated("Use `first_bytes_of_file:` instead")]
-    def self.new(*, prefix : Bytes, source : IO)
+    def self.new(*, prefix : Bytes, source : IO) : self
       new(prefix, source)
     end
   end
@@ -25,24 +25,24 @@ module Gemma
 
   module ContentDisposition
     @[Deprecated("Use `header_to_show_in_browser` instead")]
-    def self.inline(filename : String? = nil)
+    def self.inline(filename : String? = nil) : String
       header_to_show_in_browser(filename)
     end
 
     @[Deprecated("Use `header_to_download` instead")]
-    def self.attachment(filename : String? = nil)
+    def self.attachment(filename : String? = nil) : String
       header_to_download(filename)
     end
 
     @[Deprecated("Use `build_header` instead")]
-    def self.build(disposition : Disposition, filename : String? = nil)
+    def self.build(disposition : Disposition, filename : String? = nil) : String
       build_header(disposition, filename)
     end
   end
 
   module Filename
     @[Deprecated("Use `remove_unsafe_characters_from` instead")]
-    def self.sanitize(filename : String?)
+    def self.sanitize(filename : String?) : String?
       remove_unsafe_characters_from(filename)
     end
   end
@@ -58,7 +58,7 @@ module Gemma
       module ClassMethods
         # :nodoc:
         def selected_mime_type_tool : MimeTypeTool
-          {% if @type.class.methods.any? { |candidate| candidate.name == "mime_type_tool" } && !@type.class.methods.any? { |candidate| candidate.name == "tool_used_to_detect_mime_type" } %}
+          {% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.class.methods.any? { |operation| operation.name == "mime_type_tool" || operation.name == "tool_used_to_detect_mime_type" } }) && !owner.class.methods.any? { |operation| operation.name == "tool_used_to_detect_mime_type" } %}
             mime_type_tool
           {% else %}
             tool_used_to_detect_mime_type
@@ -66,17 +66,17 @@ module Gemma
         end
 
         @[Deprecated("Use `tool_used_to_detect_mime_type` instead")]
-        def mime_type_tool
+        def mime_type_tool : MimeTypeTool
           tool_used_to_detect_mime_type
         end
 
         @[Deprecated("Use `detect_mime_type_of` instead")]
-        def determine_mime_type(io : IO)
+        def determine_mime_type(io : IO) : String?
           detect_mime_type_of(io)
         end
 
         @[Deprecated("Use `DetectMimeType.new(...).perform` instead")]
-        def mime_type_analyzer
+        def mime_type_analyzer : ReaderBeforeVersion08
           ReaderBeforeVersion08.new(selected_mime_type_tool)
         end
       end
@@ -89,7 +89,7 @@ module Gemma
         end
 
         @[Deprecated("Use `DetectMimeType.new(...).perform` instead")]
-        def call(prefix : Bytes, metadata : FileMetadata)
+        def call(prefix : Bytes, metadata : FileMetadata) : String?
           DetectMimeType.new(@tool, prefix, metadata).perform
         end
       end
@@ -105,7 +105,7 @@ module Gemma
       module ClassMethods
         # :nodoc:
         def selected_dimensions_tool : DimensionsTool
-          {% if @type.class.methods.any? { |candidate| candidate.name == "dimensions_tool" } && !@type.class.methods.any? { |candidate| candidate.name == "tool_used_to_read_dimensions" } %}
+          {% if (owner = ([@type] + @type.ancestors).find { |ancestor| ancestor < Gemma::Uploader && ancestor.class.methods.any? { |operation| operation.name == "dimensions_tool" || operation.name == "tool_used_to_read_dimensions" } }) && !owner.class.methods.any? { |operation| operation.name == "tool_used_to_read_dimensions" } %}
             dimensions_tool
           {% else %}
             tool_used_to_read_dimensions
@@ -113,17 +113,17 @@ module Gemma
         end
 
         @[Deprecated("Use `tool_used_to_read_dimensions` instead")]
-        def dimensions_tool
+        def dimensions_tool : DimensionsTool
           tool_used_to_read_dimensions
         end
 
         @[Deprecated("Use `read_dimensions_in_pixels_of` instead")]
-        def extract_dimensions(io : IO)
+        def extract_dimensions(io : IO) : {UInt32, UInt32}
           read_dimensions_in_pixels_of(io)
         end
 
         @[Deprecated("Use `ReadImageDimensions.new(...).perform` instead")]
-        def dimensions_analyzer
+        def dimensions_analyzer : ReaderBeforeVersion08
           ReaderBeforeVersion08.new(selected_dimensions_tool)
         end
       end
@@ -136,7 +136,7 @@ module Gemma
         end
 
         @[Deprecated("Use `ReadImageDimensions.new(...).perform` instead")]
-        def call(prefix : Bytes)
+        def call(prefix : Bytes) : {UInt32, UInt32}?
           ReadImageDimensions.new(@tool, prefix).perform
         end
       end
@@ -146,7 +146,7 @@ module Gemma
 
       class ReadImageDimensionsWithIdentifyCommand
         @[Deprecated("Use `perform` instead")]
-        def dimensions
+        def dimensions : {UInt32, UInt32}
           perform
         end
       end

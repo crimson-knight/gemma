@@ -36,7 +36,7 @@ class AttachmentWalk
   record Facts, objects : Array(State), rows : Hash(Int64, Column), stored : Storage, cached : Storage
 
   PRESENT     = "Every file named by a committed row or a row that rollback can restore exists."
-  LIVE        = "Every stored file belongs to a row or a version that rollback can restore."
+  LIVE        = "Every stored file belongs to a row, a rollback snapshot or an unsettled promotion."
   OWNER       = "Two different records never name the same file."
   RELEASE     = "Releasing an inner transaction keeps the outer transaction's original files until commit."
   RESTORE     = "Rollback restores the rows, files and affected records from the transaction boundary."
@@ -48,6 +48,7 @@ class AttachmentWalk
   CONFLICT    = "was changed by someone else; reload and try again"
 
   @list_of_books = [] of AttachmentRecord
+  @list_of_promotions = [] of Set(String)
   @list_of_frames = [] of Facts
   @list_of_writes = [] of Array(UInt8)
   @list_of_steps = [] of Step
@@ -77,6 +78,9 @@ class AttachmentWalk
         end
       end
     end
+    replay([Step.new(:begin_joinable), Step.new(:assign), Step.new(:save),
+            Step.new(:reload, 1_u8), Step.new(:assign, 1_u8), Step.new(:save, 1_u8),
+            Step.new(:reload), Step.new(:rollback), Step.new(:save)], true)
     replay([Step.new(:assign), Step.new(:begin_joinable), Step.new(:save), Step.new(:rollback)], false)
     replay([Step.new(:assign), Step.new(:begin_non_joinable), Step.new(:save), Step.new(:rollback)], false)
     replay([Step.new(:assign), Step.new(:save), Step.new(:assign, 1_u8), Step.new(:save, 1_u8)], true)
@@ -136,6 +140,7 @@ class AttachmentWalk
 
   private def transaction(move : Move, before : Facts) : Facts?
     closing = nil
+    @list_of_promotions << Set(String).new
     @list_of_frames << before
     @list_of_writes << [] of UInt8
     AttachmentRecord.transaction(requires_new: true, joinable: move.begin_joinable?) do
@@ -144,6 +149,7 @@ class AttachmentWalk
       closing = play(opened)
       raise Grant::Transaction::Rollback.new unless closing == Move::Commit
     end
+    promoted = @list_of_promotions.pop
     @list_of_frames.pop
     writes = @list_of_writes.pop
     return unless closing
@@ -151,6 +157,7 @@ class AttachmentWalk
     if closing == Move::Rollback
       check_rollback(before, after, writes)
     elsif parent = @list_of_writes.last?
+      @list_of_promotions.last.concat(promoted)
       parent.concat(writes)
       check(RELEASE, (before.stored.keys - after.stored.keys).empty?)
     end
@@ -261,6 +268,9 @@ class AttachmentWalk
   private def check_save(before : Facts, after : Facts, index : UInt8, accepted : Bool) : Nil
     state = before.objects[index]
     row = before.rows[state.id]?
+    if accepted && (promotions = @list_of_promotions.last?)
+      promotions.concat(after.objects[index].column.ids - state.column.ids)
+    end
     check(STOP, before == after) unless accepted
     return unless row && state.column != row && (state.cover_dirty || state.pages_dirty)
     field = state.column.cover != row.cover ? :cover : :pages
@@ -306,6 +316,7 @@ class AttachmentWalk
       live.concat(seen)
     end
     check(PRESENT, (live - now.stored.keys).empty?)
+    @list_of_promotions.each { |promotions| live.concat(promotions) }
     check(LIVE, (now.stored.keys - live).empty?)
   end
 

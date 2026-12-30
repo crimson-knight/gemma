@@ -17,6 +17,12 @@ private def s3_metadata : Gemma::FileMetadata
 end
 
 describe Gemma::Storage::S3 do
+  it "uses the plain encoded address for public objects" do
+    storage = Gemma::Storage::S3.new("test", s3_storage.client, key_prefix: "docs", are_files_public: true)
+    storage.url_of_file_at("a b").should eq("#{S3_SPEC_HOST}/docs/a%20b")
+    s3_storage.url_of_file_at("a b").should contain("X-Amz-Signature=")
+  end
+
   describe "#object_key_for" do
     it "is the id without a prefix" do
       s3_storage.object_key_for("ex").should eq("ex")
@@ -90,7 +96,7 @@ describe Gemma::Storage::S3 do
         headers_sent_with_each_upload: {"x-evil\r\nInjected" => "1"}
       )
 
-      expect_raises(ArgumentError, /invalid HTTP header name/) do
+      expect_raises(ArgumentError, "invalid HTTP header name #{"x-evil\r\nInjected".inspect}") do
         storage.write_file(FakeIO.new("hello"), "object")
       end
     end
@@ -103,7 +109,7 @@ describe Gemma::Storage::S3 do
       end
       too_large = Gemma::SizeLimitedIO.new(IO::Memory.new("x" * 100), 10_i64)
 
-      expect_raises(Gemma::FileExceedsMaximumSizeError) do
+      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 10-byte limit") do
         s3_storage.write_file(too_large, "partial.bin")
       end
 
@@ -131,7 +137,7 @@ describe Gemma::Storage::S3 do
       WebMock.stub(:put, "#{S3_SPEC_HOST}/denied.jpg").to_return(
         status: 403, body: "<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>")
 
-      error = expect_raises(Gemma::Storage::S3::UnexpectedResponseError) do
+      error = expect_raises(Gemma::Storage::S3::UnexpectedResponseError, "S3 PUT /denied.jpg failed with HTTP 403: <Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>") do
         s3_storage.write_file(FakeIO.new, "denied.jpg")
       end
       error.status_code.should eq(403)
@@ -175,7 +181,7 @@ describe Gemma::Storage::S3 do
 
     it "raises for a server error" do
       WebMock.stub(:head, "#{S3_SPEC_HOST}/ex.jpg").to_return(status: 503)
-      expect_raises(Gemma::Storage::S3::UnexpectedResponseError) { s3_storage.does_file_exist_at?("ex.jpg") }
+      expect_raises(Gemma::Storage::S3::UnexpectedResponseError, "S3 HEAD /ex.jpg failed with HTTP 503: (empty body)") { s3_storage.does_file_exist_at?("ex.jpg") }
     end
   end
 
@@ -193,16 +199,16 @@ describe Gemma::Storage::S3 do
     end
 
     it "refuses an expiry S3 would reject: zero, negative, or over seven days" do
-      expect_raises(ArgumentError, /1 to 604800 seconds/) { s3_storage.url_of_file_at("foo.jpg", expires_in: 0) }
-      expect_raises(ArgumentError) { s3_storage.url_of_file_at("foo.jpg", expires_in: -5) }
-      expect_raises(ArgumentError) { s3_storage.url_of_file_at("foo.jpg", expires_in: 8.days) }
+      expect_raises(ArgumentError, "expires_in must be 1 to 604800 seconds, got 0") { s3_storage.url_of_file_at("foo.jpg", expires_in: 0) }
+      expect_raises(ArgumentError, "expires_in must be 1 to 604800 seconds, got -5") { s3_storage.url_of_file_at("foo.jpg", expires_in: -5) }
+      expect_raises(ArgumentError, "presigned URL expiry must be 1 to 604800 seconds, got #{8.days}") { s3_storage.url_of_file_at("foo.jpg", expires_in: 8.days) }
       s3_storage.url_of_file_at("foo.jpg", expires_in: 7.days).should contain("X-Amz-Expires=604800")
     end
 
     it "takes expires_in as Float seconds and refuses any other type" do
       s3_storage.url_of_file_at("foo.jpg", expires_in: 60.0).should contain("X-Amz-Expires=60&")
-      expect_raises(ArgumentError, /expires_in/) { s3_storage.url_of_file_at("foo.jpg", expires_in: "60") }
-      expect_raises(ArgumentError, /expires_in/) { s3_storage.url_of_file_at("foo.jpg", expires_in: Float64::NAN) }
+      expect_raises(ArgumentError, %(expires_in must be a Time::Span or a number of seconds, got "60")) { s3_storage.url_of_file_at("foo.jpg", expires_in: "60") }
+      expect_raises(ArgumentError, "expires_in must be 1 to 604800 seconds, got #{Float64::NAN}") { s3_storage.url_of_file_at("foo.jpg", expires_in: Float64::NAN) }
     end
 
     it "accepts expires_in as a Time::Span or seconds" do
@@ -212,6 +218,28 @@ describe Gemma::Storage::S3 do
   end
 
   describe "#open_file_for_reading" do
+    it "limits streamed and buffered downloads including the first byte past the cap" do
+      s3_storage.maximum_download_size_in_bytes.should eq(5_368_709_120_u64)
+      storage = Gemma::Storage::S3.new("test", s3_storage.client, maximum_download_size_in_bytes: 3_u64)
+      stream = IO::Memory.new("abcde")
+      WebMock.stub(:get, "#{S3_SPEC_HOST}/large").to_return(body_io: stream)
+      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 3-byte limit") do
+        storage.open_file_for_reading("large")
+      end
+      stream.pos.should eq(4)
+      WebMock.stub(:get, "#{S3_SPEC_HOST}/buffered").to_return(body: "abcd")
+      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 3-byte limit") do
+        storage.open_file_for_reading("buffered")
+      end
+      WebMock.stub(:get, "#{S3_SPEC_HOST}/exact").to_return(body: "abc")
+      input = storage.open_file_for_reading("exact")
+      begin
+        input.gets_to_end.should eq("abc")
+      ensure
+        input.close
+      end
+    end
+
     it "returns the whole object spooled to an unlinked file, rewound to position 0" do
       WebMock.stub(:get, "#{S3_SPEC_HOST}/foo.jpg").to_return(body_io: IO::Memory.new("object bytes"))
 
@@ -227,14 +255,19 @@ describe Gemma::Storage::S3 do
     it "reads the object under the prefix" do
       WebMock.stub(:get, "#{S3_SPEC_HOST}/prefix/foo.jpg").to_return(body_io: IO::Memory.new("prefixed"))
 
-      s3_storage(key_prefix: "prefix").open_file_for_reading("foo.jpg").gets_to_end.should eq("prefixed")
+      input = s3_storage(key_prefix: "prefix").open_file_for_reading("foo.jpg")
+      begin
+        input.gets_to_end.should eq("prefixed")
+      ensure
+        input.close
+      end
     end
 
     it "raises Gemma::FileNotFoundInStorageError for a missing object" do
       WebMock.stub(:get, "#{S3_SPEC_HOST}/missing.jpg").to_return(
         status: 404, body: "<Error><Code>NoSuchKey</Code></Error>")
 
-      expect_raises(Gemma::FileNotFoundInStorageError, /NoSuchKey/) { s3_storage.open_file_for_reading("missing.jpg") }
+      expect_raises(Gemma::FileNotFoundInStorageError, %(file "missing.jpg" not found on storage: S3 GET /missing.jpg failed with HTTP 404: <Error><Code>NoSuchKey</Code></Error>)) { s3_storage.open_file_for_reading("missing.jpg") }
     end
   end
 
@@ -251,7 +284,7 @@ describe Gemma::Storage::S3 do
 
     it "raises when the service refuses the delete" do
       WebMock.stub(:delete, "#{S3_SPEC_HOST}/foo.jpg").to_return(status: 403)
-      expect_raises(Gemma::Storage::S3::UnexpectedResponseError) { s3_storage.delete_file_at("foo.jpg") }
+      expect_raises(Gemma::Storage::S3::UnexpectedResponseError, "S3 DELETE /foo.jpg failed with HTTP 403: (empty body)") { s3_storage.delete_file_at("foo.jpg") }
     end
   end
 end

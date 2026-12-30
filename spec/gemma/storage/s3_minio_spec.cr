@@ -80,7 +80,7 @@ require "../../spec_helper"
 
         storage.delete_file_at(id)
         storage.does_file_exist_at?(id).should be_false
-        expect_raises(Gemma::FileNotFoundInStorageError) { storage.open_file_for_reading(id) }
+        expect_raises(Gemma::FileNotFoundInStorageError, "file #{id.inspect} not found on storage") { storage.open_file_for_reading(id) }
       end
     end
 

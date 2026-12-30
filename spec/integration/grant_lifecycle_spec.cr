@@ -77,7 +77,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
       listing.photo = png_io
       listing.fail_after_save = true
-      expect_raises(Exception, "after_save failed") { listing.save }
+      expect_raises(IO::Error, "after_save failed") { listing.save }
 
       stored_ids.should eq(before)
       old_photo.exists_in_storage?.should be_true
@@ -89,7 +89,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       old_photo = listing.photo || fail("expected a photo")
       listing.photo = png_io
       listing.fail_after_save = true
-      expect_raises(Exception, "after_save failed") { listing.save }
+      expect_raises(IO::Error, "after_save failed") { listing.save }
 
       listing.fail_after_save = false
       listing.save.should be_true
@@ -191,7 +191,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
     it "refuses a traversal id" do
       listing = IntegrationListing.new
 
-      expect_raises(Gemma::InvalidStorageLocationError) do
+      expect_raises(Gemma::InvalidStorageLocationError, %("../store/x.png" is not a location Gemma generates)) do
         listing.photo = Gemma::TemporaryFileReference.new("../store/x.png", "temporary")
       end
     end
@@ -200,7 +200,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       stored = Gemma.upload_to_storage_named("permanent", png_io)
       listing = IntegrationListing.new
 
-      expect_raises(Gemma::FileNotInTemporaryStorageError) do
+      expect_raises(Gemma::FileNotInTemporaryStorageError, %(expected a file in the "temporary" storage, got "permanent")) do
         listing.photo = Gemma::TemporaryFileReference.new(stored.storage_location, "permanent")
       end
     end
@@ -404,7 +404,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
     listing = saved_listing
     before = listing.list_of_documents
 
-    expect_raises(Gemma::InvalidStorageLocationError) do
+    expect_raises(Gemma::InvalidStorageLocationError, %("../x" is not a location Gemma generates)) do
       listing.list_of_documents = [IO::Memory.new("new"), Gemma::TemporaryFileReference.new("../x", "temporary")]
     end
 
@@ -432,7 +432,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
     listing = saved_listing
     referenced = Gemma.upload_to_storage_named("temporary", IO::Memory.new("kept"))
 
-    expect_raises(Gemma::InvalidStorageLocationError) do
+    expect_raises(Gemma::InvalidStorageLocationError, %("../x" is not a location Gemma generates)) do
       listing.list_of_documents = [
         Gemma::TemporaryFileReference.new(referenced.storage_location, "temporary"),
         IO::Memory.new("new"),
@@ -449,7 +449,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
     second_cached = listing.list_of_documents.last
     memory_storage("temporary").delete_file_at(second_cached.storage_location)
 
-    expect_raises(Gemma::FileNotFoundInStorageError) do
+    expect_raises(Gemma::FileNotFoundInStorageError, "file #{second_cached.storage_location.inspect} not found on storage") do
       listing.save
     end
 

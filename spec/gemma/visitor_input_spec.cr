@@ -151,7 +151,7 @@ private def text_by_the_rule?(bytes : Bytes) : Bool
 
   (1..Math.min(3, bytes.size)).any? do |cut|
     head = bytes[0, bytes.size - cut]
-    String.new(head).valid_encoding? && cut_character?(bytes[bytes.size - cut, cut])
+    !head.empty? && String.new(head).valid_encoding? && cut_character?(bytes[bytes.size - cut, cut])
   end
 end
 
@@ -337,12 +337,22 @@ describe "what a visitor sends" do
   end
 
   describe "a file that can carry web code is a download with the neutral type" do
+    it "stores only allowed header and extension claims on unknown bytes" do
+      {"image/png", "image/avif", "audio/mpeg", "video/mp4", "font/woff2", "application/json", "application/zip", "text/plain", "text/csv", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}.each do |claim|
+        DeclaredTypeUploader.upload_to_storage_named("temporary", unknown_bytes, content_type_declared_by_client: claim).mime_type.should eq(claim)
+      end
+      FilenameTypeUploader.upload_to_storage_named("temporary", unknown_bytes, original_filename: "items.csv").mime_type.should eq("text/csv")
+      {"image/x-XML", "font/svg", "audio/xmltest", "video/svgz", "application/x-custom", "image/"}.each do |claim|
+        DeclaredTypeUploader.upload_to_storage_named("temporary", unknown_bytes, content_type_declared_by_client: claim).mime_type.should eq("application/octet-stream")
+      end
+    end
+
     # Types the built-in list leaves out, claimed by the client's header.
     {"application/atom+xml", "application/rss+xml", "application/rdf+xml", "text/xsl",
      "application/x-javascript", "application/mathml+xml"}.each do |declared|
       it "for a declared #{declared}" do
         headers = headers_put do
-          DeclaredTypeUploader.upload_to_storage_named("permanent", unknown_bytes, original_filename: "page", content_type_declared_by_client: declared)
+          DeclaredTypeUploader.upload_to_storage_named("permanent", unknown_bytes, original_filename: "page", content_type_declared_by_client: declared).mime_type.should eq("application/octet-stream")
         end
 
         served_as(headers).should eq(NEUTRAL_DOWNLOAD)
@@ -353,7 +363,7 @@ describe "what a visitor sends" do
     {"atom", "rss", "rdf"}.each do |extension|
       it "for a file named .#{extension}" do
         headers = headers_put do
-          FilenameTypeUploader.upload_to_storage_named("permanent", unknown_bytes, original_filename: "feed.#{extension}")
+          FilenameTypeUploader.upload_to_storage_named("permanent", unknown_bytes, original_filename: "feed.#{extension}").mime_type.should eq("application/octet-stream")
         end
 
         served_as(headers).should eq(NEUTRAL_DOWNLOAD)
@@ -385,6 +395,7 @@ describe "what a visitor sends" do
     end
 
     {
+      "an SVG after a DOCTYPE subset"                  => %q(<!DOCTYPE svg [ <!ENTITY a "b"> ]><svg/>),
       "an SVG after a comment longer than 1,024 bytes" => "<!--#{"c" * 1100}--><svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>",
       "an SVG after a second processing instruction"   => "<?xml version=\"1.0\"?><?xml-stylesheet href=\"a.css\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>",
       "an SVG with a namespaced root"                  => "<svg:svg xmlns:svg=\"http://www.w3.org/2000/svg\"><svg:script>alert(1)</svg:script></svg:svg>",
@@ -470,8 +481,22 @@ describe "what a visitor sends" do
     end
   end
 
+  it "requires a legal MP3 sample rate" do
+    mime_of(Bytes[0xff, 0xfb, 0x98]).should eq("audio/mpeg")
+    mime_of(Bytes[0xff, 0xfb, 0x9c]).should be_nil
+  end
+
+  it "reads VP8L dimensions at byte 25" do
+    bytes = "RIFF\x00\x00\x00\x00WEBPVP8L\x05\x00\x00\x00\x2f\x01\x00\x00\x00".to_slice
+    Gemma::FileTypeDetection::ReadDimensionsFromImageHeader.dimensions(bytes[0, 24]).should be_nil
+    Gemma::FileTypeDetection::ReadDimensionsFromImageHeader.dimensions(bytes).should eq({2_u32, 1_u32})
+  end
+
   describe "text only when its bytes are valid UTF-8" do
     {
+      "an incomplete two-byte character"     => Bytes[0xC2],
+      "an incomplete three-byte character"   => Bytes[0xE0, 0xA0],
+      "an incomplete four-byte character"    => Bytes[0xF0, 0x90, 0x80],
       "one continuation byte"                => Bytes[0x80],
       "three continuation bytes"             => Bytes[0x80, 0x80, 0x80],
       "text ending in 0xFF"                  => Bytes[0x68, 0x65, 0x6C, 0x6C, 0x6F, 0xFF],
@@ -544,7 +569,7 @@ describe "what a visitor sends" do
       it "refuses a limit of -1 with a message, for #{size} bytes" do
         source = CountingSource.new(size)
 
-        expect_raises(ArgumentError, /maximum_file_size_in_bytes/) do
+        expect_raises(ArgumentError, "maximum_file_size_in_bytes must be nonnegative") do
           Gemma.upload_to_storage_named("permanent", source, maximum_file_size_in_bytes: -1_i64)
         end
         source.count.should eq(0)
@@ -561,14 +586,15 @@ describe "what a visitor sends" do
 
     {"0" => 0, "604,801" => 604_801, "604,801.0" => 604_801.0}.each do |label, expires_in|
       it "refuses #{label} with a message" do
-        expect_raises(ArgumentError, /expir/) { url_for(expires_in) }
+        expect_raises(ArgumentError, "expires_in must be 1 to 604800 seconds, got #{expires_in}") { url_for(expires_in) }
       end
     end
 
     {"Int64::MAX" => Int64::MAX, "Time::Span::MAX" => Time::Span::MAX, "UInt64::MAX" => UInt64::MAX, "1e19" => 1e19, "-1e19" => -1e19,
      "Float64::MAX" => Float64::MAX}.each do |label, expires_in|
       it "refuses #{label} with a message" do
-        expect_raises(ArgumentError, /expir/) { url_for(expires_in) }
+        description = expires_in.is_a?(Time::Span) ? "presigned URL expiry" : "expires_in"
+        expect_raises(ArgumentError, "#{description} must be 1 to 604800 seconds, got #{expires_in}") { url_for(expires_in) }
       end
     end
   end
@@ -618,7 +644,7 @@ describe "what a visitor sends" do
       it "keeps at most 65,536 bytes of a #{size}-byte error body" do
         WebMock.stub(:delete, "#{S3_HOST}/object").to_return(status: 500, body_io: IO::Memory.new("x" * size))
 
-        error = expect_raises(Gemma::Storage::S3::UnexpectedResponseError) { visitor_s3.delete_file_at("object") }
+        error = expect_raises(Gemma::Storage::S3::UnexpectedResponseError, "S3 DELETE /object failed with HTTP 500: #{"x" * 65_536}") { visitor_s3.delete_file_at("object") }
         error.response_body.bytesize.should eq(65_536)
       end
     end

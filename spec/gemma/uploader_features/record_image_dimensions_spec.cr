@@ -42,7 +42,7 @@ describe Gemma::UploaderFeatures::RecordImageDimensions do
     end
 
     it "fails without image data" do
-      expect_raises(Gemma::FileAnalysisFailedError) do
+      expect_raises(Gemma::FileAnalysisFailedError, "cannot read image dimensions") do
         UploaderWithDimensions.read_dimensions_in_pixels_of(fakeio)
       end
     end
@@ -55,7 +55,7 @@ describe Gemma::UploaderFeatures::RecordImageDimensions do
     end
 
     it "fails without image data" do
-      expect_raises(Gemma::FileAnalysisFailedError) do
+      expect_raises(Gemma::FileAnalysisFailedError, "cannot read image dimensions") do
         UploaderWithIdentify.read_dimensions_in_pixels_of(fakeio)
       end
     end

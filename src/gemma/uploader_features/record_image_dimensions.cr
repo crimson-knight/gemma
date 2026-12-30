@@ -1,7 +1,7 @@
 module Gemma
   module UploaderFeatures
     # Records image width and height in each upload's metadata
-    # (`FileMetadata#width`, `FileMetadata#height`). Files that are not images, or
+    # (`FileMetadata#width_in_pixels`, `FileMetadata#height_in_pixels`). Files that are not images, or
     # whose header the analyzer cannot read, are stored without dimensions.
     #
     # - `DimensionsTool::ImageHeader` (default): Gemma's header reader for PNG, GIF, JPEG,
@@ -98,7 +98,13 @@ module Gemma
         end
 
         def perform : {UInt32, UInt32}
-          output = identify("-format", "%[fx:w] %[fx:h]\n")
+          type = FileTypeDetection::DetectMimeTypeFromFirstBytes.mime_type(@first_bytes_of_file)
+          unless {"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/tiff"}.includes?(type)
+            raise FileAnalysisFailedError.new("cannot read image dimensions")
+          end
+          arguments = ["-ping", "-limit", "memory", "256MiB", "-limit", "map", "512MiB",
+                       "-limit", "disk", "1GiB", "-limit", "time", "10", "-format", "%w %h\n", "-[0]"]
+          output = RunFileAnalysisCommand.new("identify", arguments, @first_bytes_of_file).perform
           first_frame = output.lines.first? || ""
           list_of_values = first_frame.split.map(&.to_u32?)
           width = list_of_values[0]?
@@ -108,25 +114,6 @@ module Gemma
           end
 
           {width, height}
-        end
-
-        private def identify(*args : String) : String
-          stdout = IO::Memory.new
-          stderr = IO::Memory.new
-          status = begin
-            Process.run("identify",
-              args: [*args, "-"],
-              output: stdout,
-              error: stderr,
-              input: IO::Memory.new(@first_bytes_of_file, writable: false)
-            )
-          rescue error : File::NotFoundError
-            raise FileAnalysisCommandNotInstalledError.new("ImageMagick's identify command is not installed", cause: error)
-          end
-
-          raise FileAnalysisFailedError.new("identify command failed: #{stderr}") unless status.success?
-
-          stdout.to_s.strip
         end
       end
     end

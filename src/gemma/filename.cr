@@ -2,7 +2,7 @@ module Gemma
   # Cleans a client-supplied filename before Gemma stores it as metadata or
   # sends it in a `Content-Disposition` header.
   module Filename
-    MAX_BYTES = 255
+    MAX_BYTES = 255_u8
 
     # Bidirectional-text controls that can make "gpj.exe" display as
     # "exe.jpg".

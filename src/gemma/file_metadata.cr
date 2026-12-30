@@ -26,13 +26,10 @@ module Gemma
 
     LIST_OF_KEYS_READ_FROM_THE_FILE = {"filename", "size", "mime_type", "width", "height"}
 
-    def initialize(@original_filename : String? = nil, size_in_bytes : (Int64 | UInt64)? = nil, @mime_type : String? = nil, width_in_pixels : (Int32 | UInt32)? = nil, height_in_pixels : (Int32 | UInt32)? = nil, @custom_metadata : Hash(String, String) = Hash(String, String).new)
-      @size_in_bytes = size_in_bytes.try(&.to_u64)
-      @width_in_pixels = width_in_pixels.try(&.to_u32)
-      @height_in_pixels = height_in_pixels.try(&.to_u32)
+    def initialize(@original_filename : String? = nil, @size_in_bytes : UInt64? = nil, @mime_type : String? = nil, @width_in_pixels : UInt32? = nil, @height_in_pixels : UInt32? = nil, @custom_metadata : Hash(String, String) = Hash(String, String).new)
     end
 
-    def self.new(pull : JSON::PullParser)
+    def self.new(pull : JSON::PullParser) : self
       metadata = new
       pull.read_object do |key|
         case key
@@ -81,7 +78,7 @@ module Gemma
       end
     end
 
-    def self.new(context : YAML::ParseContext, node : YAML::Nodes::Node)
+    def self.new(context : YAML::ParseContext, node : YAML::Nodes::Node) : self
       unless node.is_a?(YAML::Nodes::Mapping)
         node.raise "Expected a mapping for Gemma::FileMetadata"
       end

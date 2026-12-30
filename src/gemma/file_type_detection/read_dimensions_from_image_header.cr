@@ -94,10 +94,11 @@ module Gemma
       # (lossless) packs 14-bit sizes minus one into four bytes, and `VP8X`
       # (extended) stores 24-bit sizes minus one.
       private def self.webp(bytes : Bytes) : {Int32, Int32}?
-        return unless bytes.size >= 30
+        return unless bytes.size >= 25
 
         case String.new(bytes[12, 4])
         when "VP8 "
+          return unless bytes.size >= 30
           return unless bytes[23] == 0x9D && bytes[24] == 0x01 && bytes[25] == 0x2A
           {u16_le(bytes, 26) & 0x3FFF, u16_le(bytes, 28) & 0x3FFF}
         when "VP8L"
@@ -105,6 +106,7 @@ module Gemma
           packed = bytes[21].to_u32 | (bytes[22].to_u32 << 8) | (bytes[23].to_u32 << 16) | (bytes[24].to_u32 << 24)
           {((packed & 0x3FFF) + 1).to_i32, (((packed >> 14) & 0x3FFF) + 1).to_i32}
         when "VP8X"
+          return unless bytes.size >= 30
           {u24_le(bytes, 24) + 1, u24_le(bytes, 27) + 1}
         end
       end

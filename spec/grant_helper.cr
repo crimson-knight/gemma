@@ -91,7 +91,7 @@ class IntegrationListing < Grant::Base
   property? fail_after_save = false
 
   after_save do
-    raise "after_save failed" if fail_after_save?
+    raise IO::Error.new("after_save failed") if fail_after_save?
   end
 end
 

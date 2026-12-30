@@ -6,17 +6,17 @@ module Gemma
 
     module AttachedFileValidationRules
       @[Deprecated("Use `list_of_files_held_by` instead")]
-      def self.files(value)
+      def self.files(value : (Gemma::StoredFile | Array(Gemma::StoredFile))?) : Array(Gemma::StoredFile)
         list_of_files_held_by(value)
       end
 
       @[Deprecated("Use `list_of_mime_type_patterns_from` instead")]
-      def self.patterns(pattern)
+      def self.patterns(pattern : String | Enumerable(String)) : Array(String)
         list_of_mime_type_patterns_from(pattern)
       end
 
       @[Deprecated("Use `does_mime_type_match_pattern?` instead")]
-      def self.type_matches?(mime_type : String, pattern : String)
+      def self.type_matches?(mime_type : String, pattern : String) : Bool
         does_mime_type_match_pattern?(mime_type, pattern)
       end
 

@@ -3,8 +3,8 @@ require "../grant_helper"
 private record SubmittedFile, file : IO, filename : String?, headers : HTTP::Headers
 
 private class ThreeByteUploader < Gemma::Uploader
-  def maximum_file_size_in_bytes : Int64?
-    3_i64
+  def maximum_file_size_in_bytes : UInt64?
+    3_u64
   end
 end
 

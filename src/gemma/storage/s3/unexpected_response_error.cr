@@ -10,10 +10,10 @@ module Gemma
       class UnexpectedResponseError < Gemma::Error
         getter http_method : String
         getter requested_resource : String
-        getter status_code : Int32
+        getter status_code : UInt16
         getter response_body : String
 
-        def initialize(@http_method : String, @requested_resource : String, @status_code : Int32, @response_body : String)
+        def initialize(@http_method : String, @requested_resource : String, @status_code : UInt16, @response_body : String)
           body_text = @response_body.empty? ? "(empty body)" : @response_body
           super("S3 #{@http_method} #{@requested_resource} failed with HTTP #{@status_code}: #{body_text}")
         end

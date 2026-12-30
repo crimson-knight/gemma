@@ -15,7 +15,7 @@ describe Gemma::Settings do
 
   describe "Gemma.find_storage_named" do
     it "raises Gemma::StorageNotConfiguredError for an unknown name" do
-      expect_raises(Gemma::StorageNotConfiguredError) { Gemma.find_storage_named("nowhere") }
+      expect_raises(Gemma::StorageNotConfiguredError, %(storage "nowhere" isn't registered)) { Gemma.find_storage_named("nowhere") }
     end
   end
 

@@ -19,7 +19,7 @@ describe "traversal probe" do
       attacher = Gemma::FileAttachment.new
       climbing_id = "../" * 12 + "etc/hosts"
 
-      expect_raises(Gemma::InvalidStorageLocationError) do
+      expect_raises(Gemma::InvalidStorageLocationError, "#{climbing_id.inspect} is not a location Gemma generates") do
         attacher.attach_temporary_file_from_reference(%({"id":"#{climbing_id}","storage_key":"temporary","metadata":{}}))
       end
       attacher.attached_file.should be_nil

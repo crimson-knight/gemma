@@ -10,6 +10,7 @@ require "./gemma/storage/*"
 require "./gemma/file_attachment"
 require "./gemma/stored_file"
 require "./gemma/uploader"
+require "./gemma/run_file_analysis_command"
 require "./gemma/uploader_features/*"
 require "./gemma/temporary_file_reference"
 
@@ -41,7 +42,7 @@ module Gemma
   #   config.permanent_storage = Gemma::Storage::FileSystem.new("uploads")
   # end
   # ```
-  def self.configure(&) : Nil
+  def self.configure(& : Settings ->) : Nil
     yield settings
   end
 
@@ -51,7 +52,7 @@ module Gemma
   end
 
   # Deletes temporary files strictly older than the given age.
-  def self.delete_files_older_than(age : Time::Span) : UInt64
+  def self.delete_temporary_files_older_than(age : Time::Span) : UInt64
     raise ArgumentError.new("age must be nonnegative") if age < Time::Span.zero
     find_storage_named("temporary").delete_files_modified_before(Time.utc - age)
   end
@@ -64,17 +65,17 @@ module Gemma
   end
 
   # Uploads the file to a configured storage.
-  def self.upload_to_storage_named(storage_name : String, file_contents, **options) : StoredFile
+  def self.upload_to_storage_named(storage_name : String, file_contents : Input, **options) : StoredFile forall Input
     Uploader.upload_to_storage_named(storage_name, file_contents, **options)
   end
 
   # Holds the file until its record is saved.
-  def self.upload_to_temporary_storage(file_contents, **options) : StoredFile
+  def self.upload_to_temporary_storage(file_contents : Input, **options) : StoredFile forall Input
     upload_to_storage_named("temporary", file_contents, **options)
   end
 
   # Stores a file permanently.
-  def self.upload_to_permanent_storage(file_contents, **options) : StoredFile
+  def self.upload_to_permanent_storage(file_contents : Input, **options) : StoredFile forall Input
     upload_to_storage_named("permanent", file_contents, **options)
   end
 
@@ -91,7 +92,7 @@ module Gemma
   # ```
   # Gemma.with_temporary_copy_of(file_contents, &.path)
   # ```
-  def self.with_temporary_copy_of(file_contents : IO, &)
+  def self.with_temporary_copy_of(file_contents : IO, & : File -> T) : T forall T
     if file_contents.is_a?(File)
       yield file_contents
     else
@@ -106,7 +107,7 @@ module Gemma
     end
   end
 
-  def self.with_temporary_copy_of(file_contents : StoredFile, &)
+  def self.with_temporary_copy_of(file_contents : StoredFile, & : File -> T) : T forall T
     file_contents.download_to_temporary_file do |tempfile|
       yield tempfile
     end

@@ -25,8 +25,13 @@ module Gemma
       @permanent_storage_name = Settings.canonical_storage_name(permanent_storage_name)
     end
 
+    # :nodoc:
+    def new_attachment_with_same_storages : self
+      self.class.new(temporary_storage_name: @temporary_storage_name, permanent_storage_name: @permanent_storage_name)
+    end
+
     # Uploads file contents or a multipart form part to temporary storage.
-    def attach_new_upload(file_contents, *, custom_metadata : Hash(String, String)? = nil, **options) : StoredFile?
+    def attach_new_upload(file_contents : Input, *, custom_metadata : Hash(String, String)? = nil, **options) : StoredFile? forall Input
       return attached_file if FileAttachment.empty_form_field?(file_contents)
       draft = upload_to_storage_named(@temporary_storage_name, file_contents, **options.merge({custom_metadata: metadata_for_new_upload(custom_metadata)}))
       replace_attached_file_with(draft)
@@ -34,12 +39,19 @@ module Gemma
     end
 
     # :nodoc:
-    def self.empty_form_field?(value) : Bool
+    def self.empty_form_field?(value : Input) : Bool forall Input
       if value.is_a?(String)
         value.blank?
       elsif value.responds_to?(:filename) && value.responds_to?(:file)
         filename = value.filename
-        filename.nil? || filename.blank?
+        return false unless filename.nil? || filename.blank?
+        contents = value.file
+        contents.rewind
+        begin
+          contents.read_byte.nil?
+        ensure
+          contents.rewind
+        end
       else
         false
       end
@@ -48,13 +60,6 @@ module Gemma
     # Accepts a blank form field or a serialized temporary reference.
     def attach_new_upload(file_contents : String) : StoredFile?
       attach_temporary_file_from_reference(file_contents)
-    end
-
-    # :nodoc:
-    def attach_new_upload(file_contents : StoredFile, **options) : StoredFile?
-      draft = upload_to_storage_named(@temporary_storage_name, file_contents, **options)
-      replace_attached_file_with(draft)
-      @owned_draft = draft
     end
 
     private def metadata_for_new_upload(explicit : Hash(String, String)?) : Hash(String, String)
@@ -80,11 +85,11 @@ module Gemma
       end
 
       reader = self.class.uploader_for_attached_files.new(@temporary_storage_name)
-      unless reader.storage_written_to.does_file_exist_at?(storage_location)
-        raise FileNotInTemporaryStorageError.new("no cached file #{storage_location.inspect}")
+      metadata = begin
+        reader.read_metadata_of_file_stored_at(storage_location, original_filename: reference.metadata.original_filename)
+      rescue error : FileNotFoundInStorageError
+        raise FileNotInTemporaryStorageError.new("no cached file #{storage_location.inspect}", cause: error)
       end
-
-      metadata = reader.read_metadata_of_file_stored_at(storage_location, original_filename: reference.metadata.original_filename)
       replace_attached_file_with(StoredFile.new(storage_location, @temporary_storage_name, metadata))
     end
 
@@ -95,14 +100,18 @@ module Gemma
     end
 
     # :ditto:
-    def attach_temporary_file_from_reference(reference : String | Hash) : StoredFile?
+    def attach_temporary_file_from_reference(reference : String) : StoredFile?
       return attached_file if FileAttachment.empty_form_field?(reference)
-      json = reference.is_a?(String) ? reference : reference.to_json
-      attach_temporary_file_from_reference(TemporaryFileReference.parse_untrusted_json(json))
+      attach_temporary_file_from_reference(TemporaryFileReference.parse_untrusted_json(reference))
+    end
+
+    # :ditto:
+    def attach_temporary_file_from_reference(reference : Hash(String, Field)) : StoredFile? forall Field
+      attach_temporary_file_from_reference(reference.to_json)
     end
 
     # :nodoc:
-    def attach_form_value(form_value) : StoredFile?
+    def attach_form_value(form_value : Input) : StoredFile? forall Input
       if form_value.is_a?(TemporaryFileReference) || form_value.is_a?(StoredFile) || form_value.is_a?(String) || form_value.is_a?(Hash)
         attach_temporary_file_from_reference(form_value)
       else
@@ -142,7 +151,11 @@ module Gemma
 
     # Replaces the attachment, remembering the previous value for cleanup.
     def replace_attached_file_with(stored_file : StoredFile?) : StoredFile?
-      return @attached_file if @attached_file == stored_file
+      if @attached_file == stored_file
+        @owned_draft = nil
+        @has_changed = true if @attached_file.try(&.metadata) != stored_file.try(&.metadata)
+        return @attached_file = stored_file
+      end
       if previous = @attached_file
         @list_of_replaced_files << previous unless is_file_in_temporary_storage?
         release_owned_draft
