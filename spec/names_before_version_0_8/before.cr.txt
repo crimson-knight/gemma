@@ -343,3 +343,27 @@ class PreviousReader < Gemma::Uploader
   end
 end
 raise "reader selection" unless PreviousReader.selected_mime_type_tool.filename_extension?
+
+# Signed arguments retain their range checks throughout the transition.
+begin
+  Gemma::FileMetadata.new(size_in_bytes: -1_i64) # => UInt64
+  raise "accepted a negative size"
+rescue error : ArgumentError
+  raise error unless error.message == "size_in_bytes must be nonnegative"
+end
+begin
+  Gemma::FileMetadata.new(width_in_pixels: -1_i32) # => UInt32
+  raise "accepted a negative width"
+rescue error : ArgumentError
+  raise error unless error.message == "width_in_pixels must be nonnegative"
+end
+begin
+  Gemma::FileMetadata.new(height_in_pixels: -1_i32) # => UInt32
+  raise "accepted a negative height"
+rescue error : ArgumentError
+  raise error unless error.message == "height_in_pixels must be nonnegative"
+end
+signed = Gemma::FileMetadata.new(size_in_bytes: 0_i64, width_in_pixels: Int32::MAX, height_in_pixels: 0_i32) # => UInt64
+raise "signed limits" unless signed.size_in_bytes == 0_u64 && signed.dimensions_in_pixels == {Int32::MAX.to_u32, 0_u32}
+mixed = Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: 1_i32, height_in_pixels: 2_u32) # => UInt32
+raise "mixed limits" unless mixed.size_in_bytes == UInt64::MAX && mixed.dimensions_in_pixels == {1_u32, 2_u32}

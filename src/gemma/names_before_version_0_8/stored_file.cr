@@ -110,6 +110,7 @@ module Gemma
   struct FileMetadata
     # Signed arguments from existing callers are checked before conversion.
     # :nodoc:
+    @[Deprecated("Use `UInt64 for size_in_bytes and UInt32 for pixel dimensions` instead")]
     def self.new(original_filename : String? = nil, size_in_bytes : (Int64 | UInt64)? = nil, mime_type : String? = nil, width_in_pixels : (Int32 | UInt32)? = nil, height_in_pixels : (Int32 | UInt32)? = nil, custom_metadata : Hash(String, String) = Hash(String, String).new) : self
       raise ArgumentError.new("size_in_bytes must be nonnegative") if size_in_bytes && size_in_bytes < 0
       raise ArgumentError.new("width_in_pixels must be nonnegative") if width_in_pixels && width_in_pixels < 0

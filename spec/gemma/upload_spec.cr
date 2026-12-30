@@ -32,6 +32,8 @@ end
 # The shape of `Amber::Router::File`.
 private record MultipartPart, file : File, filename : String?, headers : HTTP::Headers
 
+private record StreamPart, file : IO, filename : String?, headers : HTTP::Headers
+
 describe "Gemma.upload_to_storage_named" do
   before_each { reset_storages }
 
@@ -56,6 +58,25 @@ describe "Gemma.upload_to_storage_named" do
         Gemma.remove_temporary_file(empty)
       end
     end
+  end
+
+  {nil, " "}.each do |filename|
+    it "keeps every pipe byte for filename #{filename.inspect}" do
+      IO.pipe do |reader, writer|
+        writer.print("first\0last")
+        writer.close
+        part = StreamPart.new(reader, filename, HTTP::Headers.new)
+        Gemma::FileAttachment.empty_form_field?(part).should be_false
+        attachment = Gemma::FileAttachment.new
+        attachment.attach_new_upload(part)
+        attachment.attached_file!.open_for_reading(&.gets_to_end).should eq("first\0last")
+      end
+    end
+  end
+
+  it "treats even an empty forward-only part as a file" do
+    part = StreamPart.new(ForwardOnlyIO.new(""), nil, HTTP::Headers.new)
+    Gemma::FileAttachment.empty_form_field?(part).should be_false
   end
 
   it "records size and MIME type read from the bytes" do
@@ -100,7 +121,7 @@ describe "Gemma.upload_to_storage_named" do
       original = uploader.upload_file(fakeio("12345"))
 
       expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 5-byte limit") do
-        uploader.upload_file(fakeio("123456"), storage_location: original.storage_location, maximum_file_size_in_bytes: 5_i64)
+        uploader.upload_file(fakeio("123456"), storage_location: original.storage_location, maximum_file_size_in_bytes: 5_u64)
       end
 
       original.open_for_reading(&.gets_to_end).should eq("12345")
@@ -123,7 +144,7 @@ describe "Gemma.upload_to_storage_named" do
 
     it "takes a limit per call" do
       expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 4-byte limit") do
-        uploader.upload_file(fakeio("12345"), maximum_file_size_in_bytes: 4_i64)
+        uploader.upload_file(fakeio("12345"), maximum_file_size_in_bytes: 4_u64)
       end
     end
 
@@ -131,7 +152,7 @@ describe "Gemma.upload_to_storage_named" do
       cached = uploader("temporary").upload_file(fakeio("12345"))
 
       expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 4-byte limit") do
-        uploader("permanent").upload_file(cached, maximum_file_size_in_bytes: 4_i64)
+        uploader("permanent").upload_file(cached, maximum_file_size_in_bytes: 4_u64)
       end
       memory_storage("permanent").contents_by_storage_location.should be_empty
     end
@@ -140,7 +161,7 @@ describe "Gemma.upload_to_storage_named" do
   context "copying an StoredFile" do
     it "reads the type from the bytes, not from the source's metadata" do
       cached = uploader("temporary").upload_file(fakeio("plain text"))
-      forged = Gemma::StoredFile.new(cached.storage_location, "temporary", Gemma::FileMetadata.new(original_filename: "a.png", mime_type: "image/png", size_in_bytes: 1_i64))
+      forged = Gemma::StoredFile.new(cached.storage_location, "temporary", Gemma::FileMetadata.new(original_filename: "a.png", mime_type: "image/png", size_in_bytes: 1_u64))
 
       stored = uploader("permanent").upload_file(forged)
 

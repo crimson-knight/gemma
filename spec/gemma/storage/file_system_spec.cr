@@ -77,6 +77,17 @@ describe Gemma::Storage::FileSystem do
         end
       end
 
+      it "refuses an internal link in the configured subdirectory" do
+        with_root do |root|
+          Dir.mkdir_p(File.join(root, "real"))
+          File.symlink(File.join(root, "real"), File.join(root, "alias"))
+          expect_raises(ArgumentError, %(FileSystem subdirectory "alias/new" contains a symlink)) do
+            file_system_storage(root, subdirectory: "alias/new")
+          end
+          Dir.exists?(File.join(root, "real/new")).should be_false
+        end
+      end
+
       it "creates nothing outside when a prefix runs through a symlink" do
         with_root do |root|
           outside = temporary_root
@@ -85,7 +96,7 @@ describe Gemma::Storage::FileSystem do
           begin
             File.symlink(outside, File.join(root, "linked"))
 
-            expect_raises(ArgumentError, %(FileSystem subdirectory "linked/nested" resolves outside #{root.inspect} through a symlink)) { file_system_storage(root, subdirectory: "linked/nested") }
+            expect_raises(ArgumentError, %(FileSystem subdirectory "linked/nested" contains a symlink)) { file_system_storage(root, subdirectory: "linked/nested") }
             Dir.exists?(File.join(outside, "nested")).should be_false
           ensure
             FileUtils.rm_rf(outside)
@@ -102,7 +113,7 @@ describe Gemma::Storage::FileSystem do
             FileUtils.rm_rf(storage.absolute_storage_directory)
             File.symlink(outside, storage.absolute_storage_directory)
 
-            expect_raises(Gemma::InvalidStorageLocationError, %(location "planted.txt": the storage subdirectory leads outside #{root.inspect} through a symlink)) { storage.write_file(fakeio("pwn"), "planted.txt") }
+            expect_raises(Gemma::InvalidStorageLocationError, %(location "planted.txt": the storage subdirectory contains a symlink)) { storage.write_file(fakeio("pwn"), "planted.txt") }
             File.exists?(File.join(outside, "planted.txt")).should be_false
           ensure
             FileUtils.rm_rf(outside)
@@ -118,7 +129,7 @@ describe Gemma::Storage::FileSystem do
           begin
             File.symlink(outside, File.join(root, "linked"))
 
-            expect_raises(ArgumentError, %(FileSystem subdirectory "linked" resolves outside #{root.inspect} through a symlink)) { file_system_storage(root, subdirectory: "linked") }
+            expect_raises(ArgumentError, %(FileSystem subdirectory "linked" contains a symlink)) { file_system_storage(root, subdirectory: "linked") }
           ensure
             FileUtils.rm_rf(outside)
           end
@@ -278,6 +289,54 @@ describe Gemma::Storage::FileSystem do
     end
   end
 
+  {"link", "alias/kept"}.each do |location|
+    {"absolute_path_of_file_at", "url_of_file_at", "does_file_exist_at?", "open_file_for_reading", "write_file", "delete_file_at"}.each do |operation|
+      it "refuses an internal symlink at #{location} for #{operation}" do
+        with_root do |root|
+          storage = file_system_storage(root)
+          storage.write_file(fakeio("original"), "real/kept")
+          target = File.join(root, "real/kept")
+          File.symlink(target, File.join(root, "link"))
+          File.symlink(File.join(root, "real"), File.join(root, "alias"))
+          expect_raises(Gemma::InvalidStorageLocationError, "location #{location.inspect} contains a symlink") do
+            case operation
+            when "absolute_path_of_file_at" then storage.absolute_path_of_file_at(location)
+            when "url_of_file_at"           then storage.url_of_file_at(location)
+            when "does_file_exist_at?"      then storage.does_file_exist_at?(location)
+            when "open_file_for_reading"    then storage.open_file_for_reading(location).close
+            when "write_file"               then storage.write_file(fakeio("new"), location)
+            when "delete_file_at"           then storage.delete_file_at(location)
+            else                                 fail("unknown operation")
+            end
+          end
+          File.read(target).should eq("original")
+        end
+      end
+    end
+  end
+
+  it "refuses an internal link before creating a new folder" do
+    with_root do |root|
+      storage = file_system_storage(root)
+      File.symlink(root, File.join(root, "alias"))
+      expect_raises(Gemma::InvalidStorageLocationError, %(location "alias/new/file" contains a symlink)) do
+        storage.write_file(fakeio, "alias/new/file")
+      end
+      Dir.exists?(File.join(root, "new")).should be_false
+    end
+  end
+
+  it "keeps internal links during expiration and counts the real file once" do
+    with_root do |root|
+      storage = file_system_storage(root)
+      storage.write_file(fakeio, "kept")
+      link = File.join(root, "alias")
+      File.symlink(File.join(root, "kept"), link)
+      storage.delete_files_modified_before(Time.utc + 1.second).should eq(1_u64)
+      File.symlink?(link).should be_true
+    end
+  end
+
   describe "#absolute_path_of_file_at" do
     it "returns the path to the file" do
       with_root do |root|
@@ -294,9 +353,9 @@ describe Gemma::Storage::FileSystem do
           storage = file_system_storage(root, subdirectory: "cache")
           File.symlink(outside, File.join(storage.absolute_storage_directory, "link"))
 
-          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/secret.txt" leads outside the storage directory through a symlink)) { storage.open_file_for_reading("link/secret.txt") }
-          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/planted.txt" leads outside the storage directory through a symlink)) { storage.write_file(fakeio("pwn"), "link/planted.txt") }
-          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/secret.txt" leads outside the storage directory through a symlink)) { storage.delete_file_at("link/secret.txt") }
+          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/secret.txt" contains a symlink)) { storage.open_file_for_reading("link/secret.txt") }
+          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/planted.txt" contains a symlink)) { storage.write_file(fakeio("pwn"), "link/planted.txt") }
+          expect_raises(Gemma::InvalidStorageLocationError, %(location "link/secret.txt" contains a symlink)) { storage.delete_file_at("link/secret.txt") }
           File.exists?(File.join(outside, "planted.txt")).should be_false
           File.exists?(File.join(outside, "secret.txt")).should be_true
         ensure
@@ -310,7 +369,7 @@ describe Gemma::Storage::FileSystem do
         storage = file_system_storage(root)
         File.symlink("/etc/hosts", File.join(storage.absolute_storage_directory, "hosts"))
 
-        expect_raises(Gemma::InvalidStorageLocationError, %(location "hosts" leads outside the storage directory through a symlink)) { storage.open_file_for_reading("hosts") }
+        expect_raises(Gemma::InvalidStorageLocationError, %(location "hosts" contains a symlink)) { storage.open_file_for_reading("hosts") }
       end
     end
 

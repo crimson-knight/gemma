@@ -22,36 +22,72 @@ module Gemma
     end
 
     private def run_with_deadline(process : Process) : String
+      # The reader owns wait. Its one report always fits, even after timeout.
       finished = Channel(String | Exception).new(1)
-      spawn do
-        finished.send(read_bounded_output(process))
-      rescue error : FileAnalysisFailedError | IO::Error
-        finished.send(error)
+      spawn(name: "gemma-analysis") do
+        # An unforeseen error still reaches the caller as a failed analysis.
+        report : String | Exception = FileAnalysisFailedError.new("#{@command} command failed unexpectedly")
+        begin
+          report = read_bounded_output(process)
+        rescue error : FileAnalysisFailedError | IO::Error | RuntimeError
+          report = error
+        ensure
+          finished.send(report)
+        end
       end
 
-      select
-      when result = finished.receive
-        raise result if result.is_a?(Exception)
-        result
+      result = select
+      when report = finished.receive
+        report
       when timeout(DEADLINE)
-        # The reader owns wait, including when stdout closes before exit.
-        process.terminate(graceful: false)
-        # A descendant may still hold the write end of the pipe.
-        process.output.close
-        finished.receive
-        raise FileAnalysisFailedError.new("#{@command} exceeded 10 seconds")
+        finish_at_deadline(process, finished)
       end
+      raise result if result.is_a?(FileAnalysisFailedError)
+      if result.is_a?(Exception)
+        raise FileAnalysisFailedError.new("#{@command} command failed: #{result.message}", cause: result)
+      end
+      result
+    end
+
+    private def finish_at_deadline(process : Process, finished : Channel(String | Exception)) : String | Exception
+      unless terminate_if_running(process)
+        # Let the reader drain an exited child's final bytes and report its status.
+        select
+        when report = finished.receive
+          return report
+        when timeout(250.milliseconds)
+          # A descendant may still hold the write end.
+        end
+      end
+      process.output.close
+      select
+      when finished.receive
+        # The reader has collected the child.
+      when timeout(500.milliseconds)
+        # A late report still fits the buffered channel.
+      end
+      raise FileAnalysisFailedError.new("#{@command} exceeded 10 seconds")
+    end
+
+    private def terminate_if_running(process : Process) : Bool
+      return false if process.terminated?
+      process.terminate(graceful: false)
+      true
+    rescue error : RuntimeError
+      # SIGCHLD can reap the process between the check and the signal.
+      raise error unless process.terminated?
+      false
     end
 
     private def read_bounded_output(process : Process) : String
+      output = IO::Memory.new
       begin
-        output = IO::Memory.new
         IO.copy(process.output, output, OUTPUT_LIMIT)
         if process.output.read_byte
           raise FileAnalysisFailedError.new("#{@command} exceeded #{OUTPUT_LIMIT} bytes of output")
         end
       rescue error
-        process.terminate(graceful: false) unless process.output.closed?
+        terminate_if_running(process)
         raise error
       ensure
         status = process.wait

@@ -82,7 +82,7 @@ describe Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool do
   end
 
   context "with the content type analyzer" do
-    it "uses the declared Content-Type for bytes the sniffer does not recognize" do
+    it "uses octet-stream for an unrecognized custom Content-Type" do
       UploaderWithDeclaredContentType.detect_mime_type_of(fakeio("\u0000", content_type: "application/x-custom; charset=binary")).should eq("application/octet-stream")
     end
 
@@ -91,7 +91,7 @@ describe Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool do
       UploaderWithDeclaredContentType.detect_mime_type_of(fakeio("\u0000", content_type: "image/svg+xml")).should eq("application/octet-stream")
     end
 
-    it "reads the declared type from an upload" do
+    it "stores octet-stream for an upload with a custom type" do
       uploaded = UploaderWithDeclaredContentType.upload_to_storage_named("permanent", fakeio("\u0000"), content_type_declared_by_client: "application/x-custom")
 
       uploaded.mime_type.should eq("application/octet-stream")

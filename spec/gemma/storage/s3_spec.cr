@@ -13,7 +13,7 @@ private def s3_storage(key_prefix : String? = nil) : Gemma::Storage::S3
 end
 
 private def s3_metadata : Gemma::FileMetadata
-  Gemma::FileMetadata.new(original_filename: "résumé photo.jpg", mime_type: "image/jpeg", size_in_bytes: 50_i64)
+  Gemma::FileMetadata.new(original_filename: "résumé photo.jpg", mime_type: "image/jpeg", size_in_bytes: 50_u64)
 end
 
 describe Gemma::Storage::S3 do

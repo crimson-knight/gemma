@@ -13,7 +13,7 @@ private def check_previous_caller(output : String) : Nil
       expected_by_line[index + 1] = replacement.strip
     end
   end
-  expected_by_line.size.should eq(237)
+  expected_by_line.size.should eq(242)
   location = 0
   output.each_line do |line|
     if match = line.match(/before\.cr\.txt:(\d+):\d+/)

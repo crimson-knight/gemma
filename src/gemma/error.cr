@@ -31,13 +31,12 @@ module Gemma
   class NoFileAttachedError < Error
   end
 
-  # Raised when an analyzer's external command (`file`, ImageMagick's
-  # `identify`) is not installed.
-  class FileAnalysisCommandNotInstalledError < Error
+  # Raised when an analyzer cannot run or cannot read the file.
+  class FileAnalysisFailedError < Error
   end
 
-  # Raised when an analyzer ran but could not read the file.
-  class FileAnalysisFailedError < Error
+  # Raised when the selected external analyzer is not installed.
+  class FileAnalysisCommandNotInstalledError < FileAnalysisFailedError
   end
 
   # Raised while an upload streams, as soon as it passes the uploader's

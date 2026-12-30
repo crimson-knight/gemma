@@ -150,10 +150,8 @@ module Gemma
       Random::Secure.hex(16)
     end
 
-    # Fills *metadata* from the upload's first bytes (*first_bytes_of_file*, at most
-    # `NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE`). *metadata* arrives holding the client's filename,
-    # declared content type and custom fields. The base uploader detects
-    # the MIME type; plugins add to it and call `super`.
+    # Returns a copy of *metadata* with the MIME type detected from the first
+    # bytes. Overrides call `super` and add their findings to the returned value.
     def read_metadata_from(first_bytes_of_file : Bytes, metadata : FileMetadata) : FileMetadata
       metadata.mime_type = mime_type_for_upload(first_bytes_of_file, metadata)
       metadata

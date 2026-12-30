@@ -4,7 +4,8 @@ module Gemma
   class FileAttachment
     getter attached_file : StoredFile?
 
-    # Holds application fields to merge into each new upload.
+    # Supplies default custom metadata for each new upload. Explicit fields
+    # override these defaults, and Gemma reads built-in fields from the file.
     getter upload_context = {} of String => String
     @has_changed = false
     @owned_draft : StoredFile?
@@ -20,6 +21,7 @@ module Gemma
       new(json ? StoredFile.from_json(json) : nil, **options)
     end
 
+    # Tracks the given file and the storages used for drafts and saved files.
     def initialize(@attached_file : StoredFile? = nil, temporary_storage_name : String = "temporary", permanent_storage_name : String = "permanent")
       @temporary_storage_name = Settings.canonical_storage_name(temporary_storage_name)
       @permanent_storage_name = Settings.canonical_storage_name(permanent_storage_name)
@@ -46,7 +48,12 @@ module Gemma
         filename = value.filename
         return false unless filename.nil? || filename.blank?
         contents = value.file
-        contents.rewind
+        begin
+          contents.rewind
+        rescue IO::Error
+          # A stream gets one pass. Leave its first byte for the uploader.
+          return false
+        end
         begin
           contents.read_byte.nil?
         ensure
@@ -57,7 +64,8 @@ module Gemma
       end
     end
 
-    # Accepts a blank form field or a serialized temporary reference.
+    # Keeps the current attachment for a blank string. Otherwise verifies
+    # the string as a JSON temporary file reference and returns the attached file.
     def attach_new_upload(file_contents : String) : StoredFile?
       attach_temporary_file_from_reference(file_contents)
     end
@@ -68,7 +76,8 @@ module Gemma
       fields
     end
 
-    # Clears the attachment.
+    # Clears the attachment and returns nil. Passing nil releases an owned
+    # draft immediately and schedules a replaced permanent file for cleanup.
     def attach_new_upload(file_contents : Nil, **options) : StoredFile?
       replace_attached_file_with(nil)
     end
@@ -129,7 +138,8 @@ module Gemma
       @has_changed = false
     end
 
-    # Copies the attachment to permanent storage and remembers the new location.
+    # Copies the file to *storage_name* (permanent by default) and returns the
+    # new attachment. The temporary copy stays in place until cleanup.
     def move_attached_file_to_permanent_storage(storage_name : String = @permanent_storage_name, **options) : StoredFile?
       if stored_file = attached_file
         promoted = upload_to_storage_named(storage_name, stored_file, **options)
@@ -139,7 +149,8 @@ module Gemma
       end
     end
 
-    # Deletes the attached file from its storage.
+    # Deletes the stored bytes immediately and keeps the reference attached.
+    # Does nothing when the attachment is empty.
     def delete_attached_file_from_storage : Nil
       attached_file.try &.delete_from_storage
     end
@@ -198,21 +209,23 @@ module Gemma
       attached_file.try &.url(**options)
     end
 
+    # Returns whether the attachment has changed since loading or finalizing it.
     def has_attached_file_changed? : Bool
       @has_changed
     end
 
+    # Returns whether an attached file reference is present.
     def has_an_attached_file? : Bool
       !attached_file.nil?
     end
 
-    # The public API spells the storage question in full.
+    # Returns whether the given file (by default the attachment) names the temporary storage.
     # ameba:disable Naming/PredicateName
     def is_file_in_temporary_storage?(stored_file : StoredFile? = attached_file) : Bool
       stored_file.try(&.storage_name) == @temporary_storage_name
     end
 
-    # The public API spells the storage question in full.
+    # Returns whether the given file (by default the attachment) names the permanent storage.
     # ameba:disable Naming/PredicateName
     def is_file_in_permanent_storage?(stored_file : StoredFile? = attached_file) : Bool
       stored_file.try(&.storage_name) == @permanent_storage_name

@@ -1,6 +1,6 @@
 require "../spec_helper"
 
-private def cached_file(id : String = "foo", filename : String? = nil, mime_type : String? = nil, size : Int64? = nil) : Gemma::StoredFile
+private def cached_file(id : String = "foo", filename : String? = nil, mime_type : String? = nil, size : UInt64? = nil) : Gemma::StoredFile
   Gemma::StoredFile.new(id, "temporary", Gemma::FileMetadata.new(original_filename: filename, mime_type: mime_type, size_in_bytes: size))
 end
 
@@ -55,7 +55,7 @@ describe Gemma::StoredFile do
 
   describe "#size_in_bytes and #mime_type" do
     it "read the metadata" do
-      file = cached_file(size: 50_i64, mime_type: "image/jpeg")
+      file = cached_file(size: 50_u64, mime_type: "image/jpeg")
 
       file.size_in_bytes.should eq(50)
       file.mime_type.should eq("image/jpeg")
@@ -70,7 +70,7 @@ describe Gemma::StoredFile do
 
   describe "#width, #height and #dimensions" do
     it "read the metadata" do
-      file = Gemma::StoredFile.new("foo", "temporary", Gemma::FileMetadata.new(width_in_pixels: 300, height_in_pixels: 200))
+      file = Gemma::StoredFile.new("foo", "temporary", Gemma::FileMetadata.new(width_in_pixels: 300_u32, height_in_pixels: 200_u32))
 
       file.width_in_pixels.should eq(300)
       file.height_in_pixels.should eq(200)
@@ -78,7 +78,7 @@ describe Gemma::StoredFile do
     end
 
     it "have no dimensions when one side is unknown" do
-      Gemma::StoredFile.new("foo", "temporary", Gemma::FileMetadata.new(width_in_pixels: 300)).dimensions_in_pixels.should be_nil
+      Gemma::StoredFile.new("foo", "temporary", Gemma::FileMetadata.new(width_in_pixels: 300_u32)).dimensions_in_pixels.should be_nil
     end
   end
 
@@ -212,7 +212,7 @@ describe Gemma::StoredFile do
 
   describe "#==" do
     it "compares the id and the storage" do
-      cached_file(id: "a", size: 1_i64).should eq(cached_file(id: "a", size: 2_i64))
+      cached_file(id: "a", size: 1_u64).should eq(cached_file(id: "a", size: 2_u64))
       cached_file(id: "a").should_not eq(cached_file(id: "b"))
       cached_file(id: "a").should_not eq(Gemma::StoredFile.new("a", "permanent"))
     end
@@ -220,7 +220,7 @@ describe Gemma::StoredFile do
 
   describe "JSON" do
     it "writes the shape Gemma has always stored" do
-      metadata = Gemma::FileMetadata.new(original_filename: "a.png", size_in_bytes: 753_i64, mime_type: "image/png", width_in_pixels: 300, height_in_pixels: 300)
+      metadata = Gemma::FileMetadata.new(original_filename: "a.png", size_in_bytes: 753_u64, mime_type: "image/png", width_in_pixels: 300_u32, height_in_pixels: 300_u32)
       metadata.custom_metadata["album"] = "trips"
 
       JSON.parse(Gemma::StoredFile.new("foo.png", "permanent", metadata).to_json).should eq(JSON.parse(<<-JSON))
@@ -230,7 +230,7 @@ describe Gemma::StoredFile do
     end
 
     it "round-trips" do
-      metadata = Gemma::FileMetadata.new(original_filename: "a.png", size_in_bytes: 753_i64, mime_type: "image/png", width_in_pixels: 300, height_in_pixels: 300)
+      metadata = Gemma::FileMetadata.new(original_filename: "a.png", size_in_bytes: 753_u64, mime_type: "image/png", width_in_pixels: 300_u32, height_in_pixels: 300_u32)
       metadata.custom_metadata["album"] = "trips"
       file = Gemma::StoredFile.new("foo.png", "permanent", metadata)
 

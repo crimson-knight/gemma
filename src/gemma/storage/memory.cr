@@ -8,6 +8,7 @@ module Gemma
       @mutex = Mutex.new
       @last_write_by_location = {} of String => Time
 
+      # Creates an empty in-memory storage.
       def initialize
         @contents_by_storage_location = {} of String => Bytes
       end
@@ -19,6 +20,7 @@ module Gemma
         @mutex.synchronize { @contents_by_storage_location.transform_values(&.dup) }
       end
 
+      # Stores the remaining bytes at *storage_location* and records the write time.
       def write_file(file_contents : IO, storage_location : String, metadata : FileMetadata = FileMetadata.new) : Nil
         validate_storage_location(storage_location)
         content = file_contents.getb_to_end
@@ -28,6 +30,7 @@ module Gemma
         end
       end
 
+      # Opens a read-only stream or raises FileNotFoundInStorageError.
       def open_file_for_reading(storage_location : String) : IO
         validate_storage_location(storage_location)
         content = @mutex.synchronize { @contents_by_storage_location[storage_location]? }
@@ -36,16 +39,19 @@ module Gemma
         IO::Memory.new(content, writable: false)
       end
 
+      # Checks whether this storage holds the location.
       def does_file_exist_at?(storage_location : String) : Bool
         validate_storage_location(storage_location)
         @mutex.synchronize { @contents_by_storage_location.has_key?(storage_location) }
       end
 
+      # Returns a memory:// address for the location.
       def url_of_file_at(storage_location : String, **options) : String
         validate_storage_location(storage_location)
         "memory://#{storage_location}"
       end
 
+      # Removes the file and its write time if present.
       def delete_file_at(storage_location : String) : Nil
         validate_storage_location(storage_location)
         @mutex.synchronize do
@@ -55,6 +61,7 @@ module Gemma
         nil
       end
 
+      # Deletes files last written before *cutoff* and returns the count.
       def delete_files_modified_before(cutoff : Time) : UInt64
         @mutex.synchronize do
           previous_count = @last_write_by_location.size
@@ -78,6 +85,7 @@ module Gemma
         nil
       end
 
+      # Clears all files and their write times.
       def delete_all_files : Nil
         @mutex.synchronize do
           @contents_by_storage_location.clear
