@@ -49,9 +49,11 @@ module Gemma
         end
 
         # Remembers a block that raised: its files can go when it is undone.
+        # On MySQL each transaction starts with one SAVEPOINT more.
         def self.transaction(options : ::Grant::Transaction::Options, & : -> T) : T? forall T
           enclosing = ::Grant::Transaction.current_state_for?(transaction_adapter)
           super(options) do
+            ::Gemma::Grant::ProtectAttachedFiles.mark_beginning(enclosing)
             begin
               yield
             rescue error
@@ -72,6 +74,23 @@ module Gemma
           {% end %}
         {% end %}
         super
+      end
+
+      # Whether the latest save undid what it wrote, or stopped before it wrote.
+      @[JSON::Field(ignore: true)]
+      @[YAML::Field(ignore: true)]
+      @_gemma_save_was_undone : Bool = false
+
+      # Saves the record as Grant does. Also answers `false`, with an error on
+      # `:base`, when a callback of the app handles the error that stopped the save:
+      # its row and files are undone by then.
+      # collar: none, undone_save_spec runs both answers of #save on every database.
+      def save(*, validate : Bool = true, skip_timestamps : Bool = false, context : (Symbol | Array(Symbol))? = nil) : Bool
+        @_gemma_save_was_undone = false
+        answer_of_grant = super(validate: validate, skip_timestamps: skip_timestamps, context: context)
+        answer = ProtectAttachedFiles.answer_of_save(answer_of_grant, @_gemma_save_was_undone)
+        errors << ::Grant::Error.new(:base, ProtectAttachedFiles::UNDONE) if answer != answer_of_grant
+        answer
       end
 
       # Rebuilds the attachment baselines only after Grant finds the row.
@@ -123,6 +142,7 @@ module Gemma
 
       # collar: none, private around_save step; files_survive_stops_spec and spec/integration/servers run it through #save.
       private def save_with_attached_files(block : Proc(Nil)) : Nil
+        @_gemma_save_was_undone = true
         writes_every_column = !(self.class.partial_updates? && self.class.__partial_update_safe?)
         needs_check = writes_every_column
         {% for field in @type.instance_vars %}
@@ -155,10 +175,12 @@ module Gemma
         list_of_undo_actions = [] of Proc(Bool, Nil)
         restore_record = __transaction_rollback_action
         row_may_be_written = false
+        save_was_undone = true
+        finished = false
         database_ended_transaction = false
         transaction = ::Grant::Transaction.current_state? || raise Gemma::Error.new("Expected the save to run in a transaction")
         undo = Proc(Nil).new do
-          ending = ProtectAttachedFiles.ending_of(row_may_be_written, transaction.open?, transaction.gemma_block_raised?, database_ended_transaction)
+          ending = ProtectAttachedFiles.ending_of(row_may_be_written, transaction.open?, transaction.gemma_block_raised?, transaction.gemma_was_open_until_then?, database_ended_transaction)
           can_delete = ProtectAttachedFiles.can_delete_promoted?(ending)
           list_of_undo_actions.reverse_each(&.call(can_delete))
         end
@@ -169,17 +191,23 @@ module Gemma
             {% end %}
           {% end %}
           if list_of_undo_actions.empty?
+            # No savepoint: what Grant writes stands, also if the app handles an error.
+            save_was_undone = false
             ProtectAttachedFiles.keep_undo_until_commit(restore_record, undo)
             block.call
           else
             # A savepoint of its own: when the database confirms that it undid the
             # row, the files can go, also if the app handles the error and commits.
             self.class.transaction(requires_new: true) do
+              # An undone record is as new and as edited as before this save.
+              ::Grant::Transaction.enlist_record_rollback_action(restore_record)
               ProtectAttachedFiles.keep_undo_until_commit(restore_record, undo)
               row_may_be_written = true
               block.call
               raise ::Grant::Transaction::Rollback.new if around_halted?
+              finished = true
             end
+            save_was_undone = !finished
           end
         rescue error
           if row_may_be_written
@@ -188,6 +216,9 @@ module Gemma
             undo.call
           end
           raise error
+        ensure
+          # Last, because a callback may have saved this record once more.
+          @_gemma_save_was_undone = save_was_undone
         end
       end
 

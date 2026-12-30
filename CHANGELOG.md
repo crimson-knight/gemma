@@ -17,7 +17,16 @@
   away a file that a saved row names. Each write now waits for the disk.
 - A save that changes files runs in a savepoint of its own, one SAVEPOINT and one
   RELEASE more. If a callback raises after the row was written and the app
-  handles the error, the row goes back to its previous file.
+  handles the error, the whole write is undone, the title as well as the file.
+  `save` then answers `false` and `save!` raises `Grant::RecordNotSaved`, with
+  "The record was not saved because an error stopped the save" on `:base`. The
+  record keeps its values and its draft for another try.
+- MySQL commits an open transaction at a schema change such as `ALTER TABLE`. If
+  the block raises after that, Gemma keeps the new file, because its row is
+  stored. To notice this, each new transaction of a model with attached files
+  sends one SAVEPOINT more on MySQL.
+- The Grant guide shows how to list records whose file is missing, and how to
+  attach a file again.
 - The deprecated `commit_save` and `commit_destroy` delete files after the open
   transaction commits, as `save` and `destroy` do. The deprecated `undo` keeps
   the new file.

@@ -110,7 +110,7 @@ class CiWorkflowTest < Minitest::Test
     assert_includes programs["grant"], "saved.list_of_documents"
     assert_includes programs["before"], "has_one_attached :photo"
     assert_includes programs["after"], "has_one_attached_file :photo"
-    error = assert_raises(RuntimeError) { CompileGuideExample.blocks("GRANT_INTEGRATION.md", 3) }
-    assert_equal "GRANT_INTEGRATION.md: expected 3 Crystal examples, found 4", error.message
+    error = assert_raises(RuntimeError) { CompileGuideExample.blocks("GRANT_INTEGRATION.md", 6) }
+    assert_equal "GRANT_INTEGRATION.md: expected 6 Crystal examples, found 7", error.message
   end
 end

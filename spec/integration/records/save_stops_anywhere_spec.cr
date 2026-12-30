@@ -15,6 +15,7 @@ module SaveStopsAnywhere
   DRAFT     = "A save that did not win keeps its draft."
   NO_EXCESS = "When the outcome is known and storage works, every file belongs to the row."
   ENDS      = "A save that nothing disturbs is stored."
+  ANSWER    = "A save that is undone never answers true, and one that is stored does."
 
   # Files are bits, so a set of files is one number.
   NONE   = 0_u8
@@ -67,6 +68,7 @@ module SaveStopsAnywhere
     DatabaseRefusesCommit
     DatabaseEndsTransaction
     BlockRaises
+    BlockRaisesAfterSchemaChange
     AppHandlesTheError
     StorageRefuses
     DatabaseRefuses
@@ -86,9 +88,11 @@ module SaveStopsAnywhere
     CommitIsLate
     ClientFailed
     CommitWasRefused
+    # MySQL committed the transaction at a schema change, and then its block raised.
+    SchemaChangeCommitted
 
-    # The program learns the same from each of these: COMMIT failed.
-    def commit_failed? : Bool
+    # The program cannot tell whether the row is stored.
+    def result_is_unknown? : Bool
       self >= Reason::ConnectionWasLost
     end
   end
@@ -101,6 +105,8 @@ module SaveStopsAnywhere
     DeleteWhenClientFails
     TakeARefusalForSuccess
     DeleteBeforeTheRowIsUndone
+    DeleteAfterSchemaChange
+    AnswerTrueWhenTheAppHandlesTheError
     KeepWhenSavepointIsUndone
     KeepWhenBlockRaised
     KeepWhenDatabaseEndedTransaction
@@ -146,6 +152,9 @@ module SaveStopsAnywhere
     reason : Reason = Reason::None,
     # The server has a COMMIT that nobody waits for any more.
     commit_is_on_its_way : Bool = false,
+    # Grant sees no error when the app handles it.
+    app_handled_the_error : Bool = false,
+    answered_true : Bool = false,
     may_have_leftovers : Bool = false,
     disturbed : Bool = false,
     second_saver_waits : Bool = true,
@@ -196,7 +205,7 @@ module SaveStopsAnywhere
     when .send_commit?          then commit(facts, fault)
     when .hear_answer?          then facts.copy_with(step: Step::DeleteReplacedFile)
     when .delete_replaced_file? then delete_replaced(facts).copy_with(step: Step::DeleteDraft)
-    when .delete_draft?         then facts.copy_with(draft: false, step: Step::Stored)
+    when .delete_draft?         then facts.copy_with(draft: false, answered_true: RULES.answer_of_save(true, false), step: Step::Stored)
     when .undo?                 then undo(facts, fault)
     else                             facts
     end
@@ -243,12 +252,17 @@ module SaveStopsAnywhere
 
   private def undo(facts : Facts, fault : Fault) : Facts
     reason = facts.reason
-    ending = RULES.ending_of(!reason.row_was_not_written?, reason.savepoint_was_undone?, reason.block_raised?, reason.database_ended_transaction?)
+    # After a schema change the block raises too, in a transaction that is over.
+    block_raised = reason.block_raised? || reason.schema_change_committed?
+    was_open_until_then = !reason.schema_change_committed? || fault.delete_after_schema_change?
+    ending = RULES.ending_of(!reason.row_was_not_written?, reason.savepoint_was_undone?, block_raised, was_open_until_then, reason.database_ended_transaction?)
     can_delete = RULES.can_delete_promoted?(ending)
     can_delete = !can_delete if fault.wrong_about == reason
     facts = delete_replaced(facts) if fault.take_a_refusal_for_success? && reason.commit_was_refused?
-    leftovers = facts.may_have_leftovers || reason.commit_failed?
-    facts = facts.copy_with(step: Step::Undone, row_locked: facts.commit_is_on_its_way, may_have_leftovers: leftovers)
+    leftovers = facts.may_have_leftovers || reason.result_is_unknown?
+    save_was_undone = !fault.answer_true_when_the_app_handles_the_error?
+    answered_true = RULES.answer_of_save(facts.app_handled_the_error, save_was_undone)
+    facts = facts.copy_with(step: Step::Undone, row_locked: facts.commit_is_on_its_way, may_have_leftovers: leftovers, answered_true: answered_true)
     can_delete ? facts.without(facts.own) : facts
   end
 
@@ -282,18 +296,28 @@ module SaveStopsAnywhere
       undo_because(facts, :database_ended_transaction) if facts.running && facts.step.write_row?
     when .block_raises?
       undo_because(facts, :block_raised) if facts.running && facts.step.send_commit?
-    when .app_handles_the_error?
-      # A step after the row's write raised, and the app goes on to COMMIT.
-      return if !facts.running || !facts.step.send_commit?
-      return facts.without(facts.own).copy_with(disturbed: true) if fault.delete_before_the_row_is_undone?
-      undo_because(facts, :savepoint_was_undone)
-    when .storage_refuses? then storage_refuses(facts)
+    when .block_raises_after_schema_change?
+      undo_because(commit(facts, fault), :schema_change_committed) if facts.running && facts.step.send_commit?
+    when .app_handles_the_error? then app_handles_the_error(facts, fault)
+    when .storage_refuses?       then storage_refuses(facts)
     when .saver_tries_again?
       return if !facts.running || facts.commit_is_on_its_way || !facts.step.undone? || facts.own == RETRY || !facts.change.uploads?
       # A new record has no row to compare with, so its saver starts over.
       return if facts.change.create? && facts.row_exists
-      facts.copy_with(own: RETRY, reason: Reason::None, step: Step::CompareWithRow)
+      facts.copy_with(own: RETRY, reason: Reason::None, app_handled_the_error: false, step: Step::CompareWithRow)
     end
+  end
+
+  # A step of the save raised, and the app goes on to COMMIT.
+  private def app_handles_the_error(facts : Facts, fault : Fault) : Facts?
+    return if !facts.running || facts.step > Step::SendCommit
+    # Without a file to undo there is no savepoint, so the row's write stands.
+    unless facts.change.edits_the_attachment?
+      return facts.step.send_commit? ? facts.copy_with(disturbed: true) : nil
+    end
+    return facts.without(facts.own).copy_with(disturbed: true) if fault.delete_before_the_row_is_undone? && facts.step.send_commit?
+    reason = facts.step.send_commit? ? Reason::SavepointWasUndone : Reason::RowWasNotWritten
+    undo_because(facts, reason).copy_with(app_handled_the_error: true)
   end
 
   private def undo_because(facts : Facts, reason : Reason) : Facts
@@ -310,7 +334,7 @@ module SaveStopsAnywhere
       # The file already has its name when a folder fails to reach the disk.
       facts.copy_with(may_have_leftovers: true, row_locked: false, disturbed: true, step: Step::Undone)
     when .delete_replaced_file? then facts.copy_with(may_have_leftovers: true, step: Step::DeleteDraft)
-    when .delete_draft?         then facts.copy_with(may_have_leftovers: true, step: Step::Stored)
+    when .delete_draft?         then facts.copy_with(may_have_leftovers: true, answered_true: RULES.answer_of_save(true, false), step: Step::Stored)
     when .undo?                 then facts.copy_with(may_have_leftovers: true, row_locked: facts.commit_is_on_its_way, step: Step::Undone)
     end
   end
@@ -326,6 +350,7 @@ module SaveStopsAnywhere
   end
 
   def broken_rule(facts : Facts) : String?
+    return ANSWER if facts.ended? && facts.answered_true != facts.step.stored?
     return EXISTS unless (facts.row_file & ~facts.complete) == NONE
     return ONE_WINS if facts.overwrote_other_save
     # The draft of a save that did not end as stored is there for another try.
@@ -337,23 +362,25 @@ module SaveStopsAnywhere
 
   # What each planted fault breaks first.
   BROKEN_RULES = {
-    Fault::DeleteWhenAnswerIsLost           => EXISTS,
-    Fault::DeleteWhenAnswerTimesOut         => EXISTS,
-    Fault::DeleteWhenCommitIsLate           => EXISTS,
-    Fault::DeleteWhenClientFails            => EXISTS,
-    Fault::TakeARefusalForSuccess           => EXISTS,
-    Fault::DeleteBeforeTheRowIsUndone       => EXISTS,
-    Fault::KeepWhenSavepointIsUndone        => NO_EXCESS,
-    Fault::KeepWhenBlockRaised              => NO_EXCESS,
-    Fault::KeepWhenDatabaseEndedTransaction => NO_EXCESS,
-    Fault::SkipFlush                        => EXISTS,
-    Fault::CompareOnlyEditedColumns         => EXISTS,
-    Fault::SkipComparison                   => ONE_WINS,
-    Fault::ReleaseRowAfterComparison        => ONE_WINS,
-    Fault::CommitBeforeCopyIsComplete       => EXISTS,
-    Fault::DeleteReplacedFileBeforeCommit   => EXISTS,
-    Fault::DeleteDraftBeforeCommit          => DRAFT,
-    Fault::CommitOnlyInMemory               => EXISTS,
+    Fault::DeleteWhenAnswerIsLost              => EXISTS,
+    Fault::DeleteWhenAnswerTimesOut            => EXISTS,
+    Fault::DeleteWhenCommitIsLate              => EXISTS,
+    Fault::DeleteWhenClientFails               => EXISTS,
+    Fault::TakeARefusalForSuccess              => EXISTS,
+    Fault::DeleteBeforeTheRowIsUndone          => EXISTS,
+    Fault::DeleteAfterSchemaChange             => EXISTS,
+    Fault::AnswerTrueWhenTheAppHandlesTheError => ANSWER,
+    Fault::KeepWhenSavepointIsUndone           => NO_EXCESS,
+    Fault::KeepWhenBlockRaised                 => NO_EXCESS,
+    Fault::KeepWhenDatabaseEndedTransaction    => NO_EXCESS,
+    Fault::SkipFlush                           => EXISTS,
+    Fault::CompareOnlyEditedColumns            => EXISTS,
+    Fault::SkipComparison                      => ONE_WINS,
+    Fault::ReleaseRowAfterComparison           => ONE_WINS,
+    Fault::CommitBeforeCopyIsComplete          => EXISTS,
+    Fault::DeleteReplacedFileBeforeCommit      => EXISTS,
+    Fault::DeleteDraftBeforeCommit             => DRAFT,
+    Fault::CommitOnlyInMemory                  => EXISTS,
   }
 
   record Tally, states : UInt32, moves : UInt32, leftovers : UInt32, seconds : Float64

@@ -5,6 +5,10 @@ module Gemma::Grant
     PRESENT  = "Every file a saved record names exists."
     OWNED    = "When everything has ended, every permanent file belongs to a record."
     CONFLICT = "was changed by someone else; reload and try again"
+    UNDONE   = "The record was not saved because an error stopped the save"
+
+    # Marks the beginning of a transaction on MySQL.
+    BEGINNING = "gemma_beginning"
 
     def self.needs_copy?(fresh_identity : Bool, temporary : Bool) : Bool
       fresh_identity || temporary
@@ -29,7 +33,8 @@ module Gemma::Grant
       RowWasNotWritten
       # The database confirmed the return to the savepoint before the row.
       SavepointWasUndone
-      # The transaction's block raised, so its COMMIT is never sent.
+      # The transaction's block raised, so its COMMIT is never sent, and nothing
+      # committed the transaction before that.
       BlockRaised
       # The database itself ended the transaction, so no COMMIT can store it.
       DatabaseEndedTransaction
@@ -37,10 +42,10 @@ module Gemma::Grant
 
     # Reads the ending from the facts at hand. Without one of them it is unknown.
     # collar: none, save_stops_anywhere_spec walks this decision through every end of a save.
-    def self.ending_of(row_may_be_written : Bool, transaction_is_open : Bool, block_raised : Bool, database_ended_transaction : Bool) : Ending
+    def self.ending_of(row_may_be_written : Bool, transaction_is_open : Bool, block_raised : Bool, was_open_until_then : Bool, database_ended_transaction : Bool) : Ending
       return Ending::RowWasNotWritten unless row_may_be_written
       return Ending::SavepointWasUndone if transaction_is_open
-      return Ending::BlockRaised if block_raised
+      return Ending::BlockRaised if block_raised && was_open_until_then
       return Ending::DatabaseEndedTransaction if database_ended_transaction
       Ending::Unknown
     end
@@ -55,6 +60,34 @@ module Gemma::Grant
       end
     end
 
+    # Grant answers true when the app handles the error that stopped a save. The
+    # answer is true only when what the save wrote stands.
+    # collar: none, save_stops_anywhere_spec walks this decision through every end of a save.
+    def self.answer_of_save(answer_of_grant : Bool, save_was_undone : Bool) : Bool
+      answer_of_grant && !save_was_undone
+    end
+
+    # MySQL commits the open transaction at a schema change, and its savepoints go
+    # with it. A savepoint set right after BEGIN shows later whether that happened.
+    # collar: none, internal step of the model's .transaction; undone_save_spec covers it through a schema change on MySQL.
+    def self.mark_beginning(enclosing : ::Grant::Transaction::TransactionState?) : Nil
+      return unless transaction = ::Grant::Transaction.current_state?
+      return if transaction.same?(enclosing) || transaction.begin_pending? || !transaction.adapter.mysql?
+      transaction.adapter.open(&.unprepared.exec("SAVEPOINT #{BEGINNING}"))
+    end
+
+    # Whether the transaction is still the one that began. When the database
+    # refuses or does not answer, nobody can tell, so the answer is false.
+    # collar: none, private step of .note_raising_block; undone_save_spec covers both answers on MySQL.
+    private def self.still_open?(transaction : ::Grant::Transaction::TransactionState) : Bool
+      return true if transaction.begin_pending? || !transaction.adapter.mysql?
+      transaction.adapter.open(&.unprepared.exec("RELEASE SAVEPOINT #{BEGINNING}"))
+      true
+    rescue error : ::Grant::ErrorBase | DB::Error | IO::Error
+      Gemma::Log.debug(exception: error) { "the transaction is not the one that began" }
+      false
+    end
+
     # Notes that the block of the transaction opened inside *enclosing* raised.
     # An error of COMMIT itself can pass here too, when the block was left with
     # `return` or `break`; the transaction is closed by then.
@@ -63,6 +96,7 @@ module Gemma::Grant
       return unless transaction = ::Grant::Transaction.current_state?
       return if transaction.same?(enclosing) || !transaction.open?
       transaction.gemma_block_raised = true
+      transaction.gemma_was_open_until_then = still_open?(transaction)
     end
 
     def self.can_delete?(enclosing_transaction : Bool, retained : Bool) : Bool
@@ -88,4 +122,8 @@ class Grant::Transaction::TransactionState
   # Whether the block of this transaction raised, so that no COMMIT follows.
   # :nodoc:
   property? gemma_block_raised : Bool = false
+
+  # Whether the transaction was still the one that began when its block raised.
+  # :nodoc:
+  property? gemma_was_open_until_then : Bool = false
 end
