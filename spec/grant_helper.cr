@@ -16,10 +16,10 @@ class IntegrationUser < Grant::Base
   column id : Int64, primary: true
   column first_name : String?
 
-  include Gemma::Grant::Attachable
-  include Gemma::Grant::AttachmentValidators
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
 
-  has_one_attached :avatar
+  has_one_attached_file :avatar
 end
 
 class IntegrationPost < Grant::Base
@@ -29,14 +29,14 @@ class IntegrationPost < Grant::Base
   column id : Int64, primary: true
   column title : String?
 
-  include Gemma::Grant::Attachable
+  include Gemma::Grant::ModelWithAttachedFiles
 
-  has_many_attached :images
+  has_many_attached_files :images
 end
 
 # An uploader that stores files under `test/`.
 class PrefixedLocationUploader < Gemma::Uploader
-  def generate_location(metadata : Gemma::Metadata) : String
+  def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
     File.join("test", super)
   end
 end
@@ -47,9 +47,9 @@ class IntegrationDocument < Grant::Base
 
   column id : Int64, primary: true
 
-  include Gemma::Grant::Attachable
+  include Gemma::Grant::ModelWithAttachedFiles
 
-  has_one_attached :file, uploader: PrefixedLocationUploader
+  has_one_attached_file :file, uploaded_with: PrefixedLocationUploader
 end
 
 # Two attachments with validators on each, from the persist probe.
@@ -59,17 +59,17 @@ class IntegrationProfile < Grant::Base
 
   column id : Int64, primary: true
 
-  include Gemma::Grant::Attachable
-  include Gemma::Grant::AttachmentValidators
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
 
-  has_one_attached :avatar
-  has_one_attached :cover
+  has_one_attached_file :avatar
+  has_one_attached_file :cover
 
-  validates_attachment_size_of :avatar, maximum: 3
-  validates_attachment_type_of :cover, accept: ["image/*"]
+  validates_attached_file_size_of :avatar, maximum_size_in_bytes: 3
+  validates_attached_file_type_of :cover, list_of_accepted_mime_types: ["image/*"]
 end
 
-# Two has_one_attached and one has_many_attached on one model, with a
+# Two has_one_attached_file and one has_many_attached_files on one model, with a
 # custom singular name and a callback that can fail after the write.
 class IntegrationListing < Grant::Base
   connection sqlite
@@ -78,15 +78,15 @@ class IntegrationListing < Grant::Base
   column id : Int64, primary: true
   column title : String?
 
-  include Gemma::Grant::Attachable
-  include Gemma::Grant::AttachmentValidators
+  include Gemma::Grant::ModelWithAttachedFiles
+  include Gemma::Grant::AttachedFileValidationRules
 
-  has_one_attached :photo
-  has_one_attached :floor_plan, uploader: PrefixedLocationUploader
-  has_many_attached :documents, singular: document_file
+  has_one_attached_file :photo
+  has_one_attached_file :floor_plan, uploaded_with: PrefixedLocationUploader
+  has_many_attached_files :documents, name_of_one_file: document_file
 
-  validates_attachment_type_of :photo, accept: ["image/*"]
-  validates_attachment_count_of :documents, maximum: 3
+  validates_attached_file_type_of :photo, list_of_accepted_mime_types: ["image/*"]
+  validates_attached_file_count_of :documents, maximum_number_of_files: 3
 
   property? fail_after_save = false
 

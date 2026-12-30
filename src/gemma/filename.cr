@@ -13,11 +13,11 @@ module Gemma
     # when nothing usable is left.
     #
     # ```
-    # Gemma::Filename.sanitize("../../etc/passwd")        # => "passwd"
-    # Gemma::Filename.sanitize("C:\\Users\\a\\photo.jpg") # => "photo.jpg"
-    # Gemma::Filename.sanitize("   ")                     # => nil
+    # Gemma::Filename.remove_unsafe_characters_from("../../etc/passwd")        # => "passwd"
+    # Gemma::Filename.remove_unsafe_characters_from("C:\\Users\\a\\photo.jpg") # => "photo.jpg"
+    # Gemma::Filename.remove_unsafe_characters_from("   ")                     # => nil
     # ```
-    def self.sanitize(filename : String?) : String?
+    def self.remove_unsafe_characters_from(filename : String?) : String?
       return unless filename
 
       cleaned = filename.scrub.split(/[\/\\]/).last

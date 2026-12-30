@@ -7,17 +7,17 @@ private record LifecyclePart, file : File, filename : String?, headers : HTTP::H
 private class FailingDeleteMemoryStorage < Gemma::Storage::Memory
   def initialize(source : Gemma::Storage::Memory, @failing_id : String)
     super()
-    source.store.each { |id, content| upload(IO::Memory.new(content), id) }
+    source.contents_by_storage_location.each { |id, content| write_file(IO::Memory.new(content), id) }
   end
 
-  def delete(id : String) : Nil
-    raise IO::Error.new("delete refused for #{id}") if id == @failing_id
+  def delete_file_at(storage_location : String) : Nil
+    raise IO::Error.new("delete refused for #{storage_location}") if storage_location == @failing_id
     super
   end
 end
 
 private def stored_ids : Array(String)
-  memory_storage("store").store.keys.sort!
+  memory_storage("permanent").contents_by_storage_location.keys.sort!
 end
 
 private def png_io : IO
@@ -28,7 +28,7 @@ private def saved_listing : IntegrationListing
   listing = IntegrationListing.new(title: "first")
   listing.photo = png_io
   listing.floor_plan = IO::Memory.new("plan")
-  listing.documents = [IO::Memory.new("one"), IO::Memory.new("two")]
+  listing.list_of_documents = [IO::Memory.new("one"), IO::Memory.new("two")]
   listing.save || raise "setup: save failed: #{listing.errors.map(&.to_s)}"
   listing
 end
@@ -43,29 +43,29 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
     reloaded = IntegrationUser.find!(user.id)
     avatar = reloaded.avatar || fail("expected the reloaded avatar")
-    avatar.storage_key.should eq("store")
-    avatar.open(&.gets_to_end).should eq("avatar bytes")
-    avatar.size.should eq("avatar bytes".bytesize)
+    avatar.storage_name.should eq("permanent")
+    avatar.open_for_reading(&.gets_to_end).should eq("avatar bytes")
+    avatar.size_in_bytes.should eq("avatar bytes".bytesize)
   end
 
-  describe "a model with two has_one_attached and one has_many_attached" do
+  describe "a model with two has_one_attached_file and one has_many_attached_files" do
     it "stores all three, each with its own uploader, and reloads them" do
       listing = saved_listing
 
       reloaded = IntegrationListing.find!(listing.id)
       reloaded.photo.try(&.mime_type).should eq("image/png")
-      reloaded.floor_plan.try(&.id).to_s.should start_with("test/")
-      reloaded.documents.map(&.open(&.gets_to_end)).should eq(["one", "two"])
-      memory_storage("cache").store.should be_empty
+      reloaded.floor_plan.try(&.storage_location).to_s.should start_with("test/")
+      reloaded.list_of_documents.map(&.open_for_reading(&.gets_to_end)).should eq(["one", "two"])
+      memory_storage("temporary").contents_by_storage_location.should be_empty
       stored_ids.size.should eq(4)
     end
 
-    it "names the list helpers with singular:" do
+    it "names the list helpers with name_of_one_file:" do
       listing = saved_listing
       listing.add_document_file(IO::Memory.new("three"))
       listing.save.should be_true
 
-      IntegrationListing.find!(listing.id).documents.size.should eq(3)
+      IntegrationListing.find!(listing.id).list_of_documents.size.should eq(3)
     end
   end
 
@@ -80,7 +80,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       expect_raises(Exception, "after_save failed") { listing.save }
 
       stored_ids.should eq(before)
-      old_photo.exists?.should be_true
+      old_photo.exists_in_storage?.should be_true
       IntegrationListing.find!(listing.id).photo.should eq(old_photo)
     end
 
@@ -96,8 +96,8 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
       new_photo = IntegrationListing.find!(listing.id).photo || fail("expected a photo")
       new_photo.should_not eq(old_photo)
-      new_photo.exists?.should be_true
-      old_photo.exists?.should be_false
+      new_photo.exists_in_storage?.should be_true
+      old_photo.exists_in_storage?.should be_false
     end
 
     it "deletes the promoted file when an enclosing transaction rolls back" do
@@ -112,7 +112,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       end
 
       stored_ids.should eq(before)
-      old_photo.exists?.should be_true
+      old_photo.exists_in_storage?.should be_true
     end
   end
 
@@ -141,26 +141,26 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
     it "deletes nothing on remove_ or clear_ without a save" do
       listing = saved_listing
       before = stored_ids
-      first_document = listing.documents.first
+      first_document = listing.list_of_documents.first
 
       listing.remove_document_file(first_document)
-      listing.documents.size.should eq(1)
+      listing.list_of_documents.size.should eq(1)
       stored_ids.should eq(before)
 
-      listing.clear_documents
+      listing.remove_all_documents
       listing.photo = nil
       stored_ids.should eq(before)
     end
 
     it "deletes the removed files after the save commits" do
       listing = saved_listing
-      first_document = listing.documents.first
+      first_document = listing.list_of_documents.first
 
       listing.remove_document_file(first_document)
       listing.save.should be_true
 
-      first_document.exists?.should be_false
-      IntegrationListing.find!(listing.id).documents.size.should eq(1)
+      first_document.exists_in_storage?.should be_false
+      IntegrationListing.find!(listing.id).list_of_documents.size.should eq(1)
     end
   end
 
@@ -172,36 +172,36 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
     plan = IntegrationListing.find!(listing.id).floor_plan || fail("expected a floor plan")
     plan.original_filename.should eq("floor plan.txt")
-    plan.metadata.extra["declared_content_type"].should eq("text/plain")
+    plan.metadata.custom_metadata["declared_content_type"].should eq("text/plain")
   end
 
   describe "a client's cached-file reference" do
     it "attaches a file the cache holds, with metadata read from its bytes" do
-      cached = Gemma.upload(png_io, "cache")
+      cached = Gemma.upload_to_storage_named("temporary", png_io)
       listing = IntegrationListing.new
-      listing.photo = Gemma::CachedFileReference.parse(%({"id":"#{cached.id}","storage_key":"cache","metadata":{"filename":"me.png","size":1,"mime_type":"text/html"}}))
+      listing.photo = Gemma::TemporaryFileReference.parse_untrusted_json(%({"id":"#{cached.storage_location}","storage_key":"temporary","metadata":{"filename":"me.png","size":1,"mime_type":"text/html"}}))
       listing.save.should be_true
 
       photo = listing.photo || fail("expected a photo")
       photo.mime_type.should eq("image/png")
-      photo.size.should eq(cached.size)
+      photo.size_in_bytes.should eq(cached.size_in_bytes)
       photo.original_filename.should eq("me.png")
     end
 
     it "refuses a traversal id" do
       listing = IntegrationListing.new
 
-      expect_raises(Gemma::InvalidLocation) do
-        listing.photo = Gemma::CachedFileReference.new("../store/x.png", "cache")
+      expect_raises(Gemma::InvalidStorageLocationError) do
+        listing.photo = Gemma::TemporaryFileReference.new("../store/x.png", "temporary")
       end
     end
 
     it "refuses a file on another storage" do
-      stored = Gemma.upload(png_io, "store")
+      stored = Gemma.upload_to_storage_named("permanent", png_io)
       listing = IntegrationListing.new
 
-      expect_raises(Gemma::NotCached) do
-        listing.photo = Gemma::CachedFileReference.new(stored.id, "store")
+      expect_raises(Gemma::FileNotInTemporaryStorageError) do
+        listing.photo = Gemma::TemporaryFileReference.new(stored.storage_location, "permanent")
       end
     end
   end
@@ -218,18 +218,18 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
     it "fails a size rule when the size is unknown, as in a row without one" do
       IntegrationProfile.adapter.open do |database|
-        database.exec %(INSERT INTO integration_profiles (id, avatar_data) VALUES (77, '{"id":"old.png","storage_key":"store","metadata":{"filename":"old.png"}}'))
+        database.exec %(INSERT INTO integration_profiles (id, avatar_data) VALUES (77, '{"id":"old.png","storage_key":"permanent","metadata":{"filename":"old.png"}}'))
       end
       profile = IntegrationProfile.find!(77)
 
-      profile.avatar.try(&.size).should be_nil
+      profile.avatar.try(&.size_in_bytes).should be_nil
       profile.valid?.should be_false
       profile.errors.map(&.to_s).should eq(["Avatar is too large (maximum is 3 bytes)"])
     end
 
     it "limits the number of files in a list" do
       listing = IntegrationListing.new
-      listing.documents = (1..4).map { |number| IO::Memory.new("doc #{number}") }
+      listing.list_of_documents = (1..4).map { |number| IO::Memory.new("doc #{number}") }
 
       listing.valid?.should be_false
       listing.errors.map(&.to_s).should eq(["Documents has too many files (maximum is 3)"])
@@ -251,11 +251,11 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       end
 
       final = IntegrationListing.find!(listing.id).photo || fail("expected a photo")
-      final.storage_key.should eq("store")
-      final.exists?.should be_true
-      first_photo.exists?.should be_false
-      second_photo.try(&.exists?).should be_false
-      memory_storage("cache").store.should be_empty
+      final.storage_name.should eq("permanent")
+      final.exists_in_storage?.should be_true
+      first_photo.exists_in_storage?.should be_false
+      second_photo.try(&.exists_in_storage?).should be_false
+      memory_storage("temporary").contents_by_storage_location.should be_empty
     end
 
     it "undoes only the save inside a rolled-back savepoint" do
@@ -276,8 +276,8 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
         end
       end
 
-      kept_photo.try(&.exists?).should be_true
-      discarded_photo.try(&.exists?).should be_false
+      kept_photo.try(&.exists_in_storage?).should be_true
+      discarded_photo.try(&.exists_in_storage?).should be_false
       IntegrationListing.find!(listing.id).photo.should eq(kept_photo)
     end
 
@@ -294,7 +294,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       end
 
       listing.photo_data.should eq(committed_photo)
-      committed_photo.try(&.exists?).should be_true
+      committed_photo.try(&.exists_in_storage?).should be_true
       IntegrationListing.find!(listing.id).photo.should eq(committed_photo)
     end
 
@@ -308,10 +308,10 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
         raise Grant::Transaction::Rollback.new
       end
 
-      listing.photo_changed?.should be_true
+      listing.has_photo_changed?.should be_true
       listing.save.should be_true
       IntegrationListing.find!(listing.id).photo.should be_nil
-      committed_photo.try(&.exists?).should be_false
+      committed_photo.try(&.exists_in_storage?).should be_false
     end
 
     it "keeps the committed file when it is removed without a later save" do
@@ -323,12 +323,12 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
         listing.save.should be_true
         saved_photo = listing.photo
         listing.photo = nil
-        listing.clear_documents
+        listing.remove_all_documents
       end
 
-      saved_photo.try(&.exists?).should be_true
-      IntegrationListing.find!(listing.id).documents.size.should eq(2)
-      listing.photo_changed?.should be_true
+      saved_photo.try(&.exists_in_storage?).should be_true
+      IntegrationListing.find!(listing.id).list_of_documents.size.should eq(2)
+      listing.has_photo_changed?.should be_true
     end
 
     it "deletes what an earlier save promoted when the record is destroyed in the same transaction" do
@@ -341,7 +341,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       end
 
       stored_ids.should be_empty
-      memory_storage("cache").store.should be_empty
+      memory_storage("temporary").contents_by_storage_location.should be_empty
     end
   end
 
@@ -352,7 +352,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
       rows_before = IntegrationListing.count
       thief = IntegrationListing.new
-      thief.photo_data = Gemma::UploadedFile.new(victim_photo.id, "store", Gemma::Metadata.new(mime_type: "image/png"))
+      thief.photo_data = Gemma::StoredFile.new(victim_photo.storage_location, "permanent", Gemma::FileMetadata.new(mime_type: "image/png"))
 
       thief.save.should be_false
       IntegrationListing.count.should eq(rows_before)
@@ -360,18 +360,18 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
     it "refuses a value set directly on a loaded record" do
       listing = IntegrationListing.find!(saved_listing.id)
-      listing.photo_data = Gemma::UploadedFile.new("other.png", "store")
+      listing.photo_data = Gemma::StoredFile.new("other.png", "permanent")
 
       listing.save.should be_false
     end
 
     it "refuses a file pushed into the list column in place" do
       victim = saved_listing
-      victim_document = victim.documents.first
+      victim_document = victim.list_of_documents.first
 
       listing = IntegrationListing.find!(saved_listing.id)
       if list_column = listing.documents_data
-        list_column << Gemma::UploadedFile.new(victim_document.id, "store")
+        list_column << Gemma::StoredFile.new(victim_document.storage_location, "permanent")
       else
         fail("expected the documents column")
       end
@@ -380,9 +380,9 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
     end
 
     it "attaches a cached-file reference given as a nested hash" do
-      cached = Gemma.upload(png_io, "cache")
+      cached = Gemma.upload_to_storage_named("temporary", png_io)
       listing = IntegrationListing.new
-      listing.photo = {"id" => cached.id, "storage_key" => "cache", "metadata" => {"filename" => "me.png"}}
+      listing.photo = {"id" => cached.storage_location, "storage_key" => "temporary", "metadata" => {"filename" => "me.png"}}
       listing.save.should be_true
 
       photo = listing.photo || fail("expected a photo")
@@ -394,7 +394,7 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
       listing = IntegrationListing.find!(saved_listing.id)
       photo = listing.photo || fail("expected a photo")
 
-      Gemma::UploadedFile.from_yaml(photo.to_yaml).metadata.should eq(photo.metadata)
+      Gemma::StoredFile.from_yaml(photo.to_yaml).metadata.should eq(photo.metadata)
       IntegrationListing.from_yaml(listing.to_yaml).photo_data.try(&.metadata).should eq(photo.metadata)
       IntegrationListing.from_json(listing.to_json).documents_data.try(&.size).should eq(2)
     end
@@ -402,62 +402,62 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
 
   it "leaves the list unchanged when one replacement fails" do
     listing = saved_listing
-    before = listing.documents
+    before = listing.list_of_documents
 
-    expect_raises(Gemma::InvalidLocation) do
-      listing.documents = [IO::Memory.new("new"), Gemma::CachedFileReference.new("../x", "cache")]
+    expect_raises(Gemma::InvalidStorageLocationError) do
+      listing.list_of_documents = [IO::Memory.new("new"), Gemma::TemporaryFileReference.new("../x", "temporary")]
     end
 
-    listing.documents.should eq(before)
-    listing.documents_changed?.should be_false
-    memory_storage("cache").store.should be_empty
+    listing.list_of_documents.should eq(before)
+    listing.have_documents_changed?.should be_false
+    memory_storage("temporary").contents_by_storage_location.should be_empty
   end
 
   it "records the committed column and runs every delete when one delete after commit fails" do
     listing = saved_listing
-    first_document, second_document = listing.documents
-    listing.documents = [IO::Memory.new("three")]
-    failing_store = FailingDeleteMemoryStorage.new(memory_storage("store"), first_document.id)
-    Gemma.configure { |config| config.storages["store"] = failing_store }
+    first_document, second_document = listing.list_of_documents
+    listing.list_of_documents = [IO::Memory.new("three")]
+    failing_store = FailingDeleteMemoryStorage.new(memory_storage("permanent"), first_document.storage_location)
+    Gemma.configure(&.permanent_storage=(failing_store))
 
     listing.save.should be_true
 
-    failing_store.store.has_key?(first_document.id).should be_true
-    failing_store.store.has_key?(second_document.id).should be_false
+    failing_store.contents_by_storage_location.has_key?(first_document.storage_location).should be_true
+    failing_store.contents_by_storage_location.has_key?(second_document.storage_location).should be_false
     listing.title = "saved again"
     listing.save.should be_true
   end
 
   it "keeps a referenced cached file when a later replacement fails" do
     listing = saved_listing
-    referenced = Gemma.upload(IO::Memory.new("kept"), "cache")
+    referenced = Gemma.upload_to_storage_named("temporary", IO::Memory.new("kept"))
 
-    expect_raises(Gemma::InvalidLocation) do
-      listing.documents = [
-        Gemma::CachedFileReference.new(referenced.id, "cache"),
+    expect_raises(Gemma::InvalidStorageLocationError) do
+      listing.list_of_documents = [
+        Gemma::TemporaryFileReference.new(referenced.storage_location, "temporary"),
         IO::Memory.new("new"),
-        Gemma::CachedFileReference.new("../x", "cache"),
+        Gemma::TemporaryFileReference.new("../x", "temporary"),
       ]
     end
 
-    memory_storage("cache").store.keys.should eq([referenced.id])
+    memory_storage("temporary").contents_by_storage_location.keys.should eq([referenced.storage_location])
   end
 
   it "deletes what a save already promoted when a later promotion in the list fails" do
     listing = IntegrationListing.new(title: "promotion fails")
-    listing.documents = [IO::Memory.new("one"), IO::Memory.new("two")]
-    second_cached = listing.documents.last
-    memory_storage("cache").delete(second_cached.id)
+    listing.list_of_documents = [IO::Memory.new("one"), IO::Memory.new("two")]
+    second_cached = listing.list_of_documents.last
+    memory_storage("temporary").delete_file_at(second_cached.storage_location)
 
-    expect_raises(Gemma::FileNotFound) do
+    expect_raises(Gemma::FileNotFoundInStorageError) do
       listing.save
     end
 
     stored_ids.should be_empty
   end
 
-  describe "the 0.6 validator names" do
-    it "still compile, with a deprecation warning naming the replacement" do
+  describe "the file validators" do
+    it "compile with the supported names without warnings" do
       result = SnippetCompiler.check <<-CRYSTAL
         require "gemma"
         require "grant"
@@ -466,21 +466,19 @@ describe "Gemma::Grant attachment lifecycle on a real Grant model" do
         Grant::Connections << Grant::Adapter::Sqlite.new(name: "sqlite", url: "sqlite3::memory:")
 
         class LegacyValidatedUser < Grant::Base
-          include Gemma::Grant::Attachable
-          include Gemma::Grant::AttachmentValidators
+          include Gemma::Grant::ModelWithAttachedFiles
+          include Gemma::Grant::AttachedFileValidationRules
 
           column id : Int64, primary: true
-          has_one_attached :avatar
+          has_one_attached_file :avatar
 
-          validate_file_size_of :avatar, 5
-          validate_content_type_of :avatar, "image/png"
+          validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5
+          validates_attached_file_type_of :avatar, list_of_accepted_mime_types: "image/png"
         end
 
         LegacyValidatedUser.new.valid?
         CRYSTAL
 
-      result.output.should contain("Deprecated")
-      result.output.should contain("validates_attachment_size_of")
       result.exit_code.should eq(0)
     end
   end

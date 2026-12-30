@@ -14,9 +14,9 @@ private README_PRELUDE = <<-CRYSTAL
   io = IO::Memory.new("readme")
   png = IO::Memory.new("readme")
   params = ReadmeParams.new({"avatar" => ReadmePart.new(file, "avatar.png", HTTP::Headers.new)})
-  uploaded_file = Gemma::UploadedFile.new("readme.png", "store")
+  stored_file = Gemma::StoredFile.new("readme.png", "permanent")
   client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret")
-  storage = Gemma::Storage::S3.new(bucket: "bucket_name", client: client)
+  storage = Gemma::Storage::S3.new(bucket_name: "bucket_name", client: client)
   CRYSTAL
 
 # Each fenced Crystal block of the README, numbered from 1, without the

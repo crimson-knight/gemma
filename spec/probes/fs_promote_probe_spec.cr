@@ -11,9 +11,9 @@ private AMBER_UPLOAD_SNIPPET = <<-CRYSTAL
     getter headers : HTTP::Headers = HTTP::Headers{"Content-Type" => "image/jpeg"}
   end
 
-  Gemma.configure { |config| config.storages["store"] = Gemma::Storage::Memory.new }
-  uploaded = Gemma.upload(AmberUploadDouble.new, "store")
-  exit(uploaded.metadata.filename == "photo.jpg" ? 0 : 1)
+  Gemma.configure { |config| config.permanent_storage = Gemma::Storage::Memory.new }
+  uploaded = Gemma.upload_to_storage_named("permanent", AmberUploadDouble.new)
+  exit(uploaded.metadata.original_filename == "photo.jpg" ? 0 : 1)
   CRYSTAL
 
 # followup-10-evidence/fs_promote_probe.cr: promotion between FileSystem
@@ -23,23 +23,23 @@ describe "fs_promote probe" do
   it "promotes a FileSystem cache file to FileSystem store byte for byte" do
     with_file_system_storages do |_root|
       content = Random::Secure.random_bytes(2 * 1024 * 1024)
-      attacher = Gemma::Attacher.new
-      attacher.attach_cached(IO::Memory.new(content))
-      attacher.promote
+      attacher = Gemma::FileAttachment.new
+      attacher.attach_new_upload(IO::Memory.new(content))
+      attacher.move_attached_file_to_permanent_storage
 
-      stored = attacher.file || fail("expected a promoted file")
-      stored.storage_key.should eq("store")
-      stored.open(&.getb_to_end).should eq(content)
+      stored = attacher.attached_file || fail("expected a promoted file")
+      stored.storage_name.should eq("permanent")
+      stored.open_for_reading(&.getb_to_end).should eq(content)
     end
   end
 
   it "refuses a location that climbs out of the storage root" do
     with_file_system_storages do |root|
       escaped_name = "escaped-#{Random::Secure.hex(4)}.txt"
-      escaped_path = File.expand_path(File.join(root, "store", "../..", escaped_name))
+      escaped_path = File.expand_path(File.join(root, "permanent", "../..", escaped_name))
       begin
-        expect_raises(Gemma::InvalidLocation) do
-          Gemma.upload(IO::Memory.new("pwn"), "store", location: "../../#{escaped_name}")
+        expect_raises(Gemma::InvalidStorageLocationError) do
+          Gemma.upload_to_storage_named("permanent", IO::Memory.new("pwn"), storage_location: "../../#{escaped_name}")
         end
         File.exists?(escaped_path).should be_false
       ensure
@@ -53,7 +53,7 @@ describe "fs_promote probe" do
     with_file_system_storages do |_root|
       file = tempfile("x", "photo.jpg")
       begin
-        Gemma.upload(file, "store")
+        Gemma.upload_to_storage_named("permanent", file)
 
         file.closed?.should be_false
       ensure

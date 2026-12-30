@@ -1,29 +1,29 @@
 require "../spec_helper"
 
 describe Gemma::Filename do
-  describe ".sanitize" do
+  describe ".remove_unsafe_characters_from" do
     it "keeps an ordinary filename" do
-      Gemma::Filename.sanitize("résumé photo.JPG").should eq("résumé photo.JPG")
+      Gemma::Filename.remove_unsafe_characters_from("résumé photo.JPG").should eq("résumé photo.JPG")
     end
 
     it "keeps only the last path segment" do
-      Gemma::Filename.sanitize("../../etc/passwd").should eq("passwd")
-      Gemma::Filename.sanitize("C:\\Users\\me\\photo.png").should eq("photo.png")
+      Gemma::Filename.remove_unsafe_characters_from("../../etc/passwd").should eq("passwd")
+      Gemma::Filename.remove_unsafe_characters_from("C:\\Users\\me\\photo.png").should eq("photo.png")
     end
 
     it "removes control characters and bidi overrides" do
-      Gemma::Filename.sanitize("a\nb\u0000c.txt").should eq("abc.txt")
-      Gemma::Filename.sanitize("invoice\u202Efdp.exe").should eq("invoicefdp.exe")
+      Gemma::Filename.remove_unsafe_characters_from("a\nb\u0000c.txt").should eq("abc.txt")
+      Gemma::Filename.remove_unsafe_characters_from("invoice\u202Efdp.exe").should eq("invoicefdp.exe")
     end
 
     it "gives nil when nothing usable is left" do
-      Gemma::Filename.sanitize(nil).should be_nil
-      Gemma::Filename.sanitize("   ").should be_nil
-      Gemma::Filename.sanitize("uploads/..").should be_nil
+      Gemma::Filename.remove_unsafe_characters_from(nil).should be_nil
+      Gemma::Filename.remove_unsafe_characters_from("   ").should be_nil
+      Gemma::Filename.remove_unsafe_characters_from("uploads/..").should be_nil
     end
 
     it "cuts a long name to 255 bytes and keeps the extension" do
-      sanitized = Gemma::Filename.sanitize("é" * 300 + ".jpeg")
+      sanitized = Gemma::Filename.remove_unsafe_characters_from("é" * 300 + ".jpeg")
 
       sanitized.should_not be_nil
       if sanitized

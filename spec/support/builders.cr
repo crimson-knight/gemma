@@ -20,22 +20,24 @@ def image(basename : String = "300x300.png") : File
   File.open(File.join(SPEC_SUPPORT_DIRECTORY, basename))
 end
 
-def uploader(storage_key : String = "store") : Gemma::Uploader
-  Gemma::Uploader.new(storage_key)
+def uploader(storage_name : String = "permanent") : Gemma::Uploader
+  Gemma::Uploader.new(storage_name)
 end
 
-def memory_storage(storage_key : String) : Gemma::Storage::Memory
-  storage = Gemma.settings.storages[storage_key]
+def memory_storage(storage_name : String) : Gemma::Storage::Memory
+  storage = Gemma.find_storage_named(storage_name)
   return storage if storage.is_a?(Gemma::Storage::Memory)
 
-  raise "storage #{storage_key.inspect} is not a Memory storage"
+  raise "storage #{storage_name.inspect} is not a Memory storage"
 end
 
 # Points every spec storage at a fresh `Memory` storage.
 def reset_storages : Nil
   Gemma.configure do |config|
-    {"cache", "store", "other_cache", "other_store"}.each do |storage_key|
-      config.storages[storage_key] = Gemma::Storage::Memory.new
+    config.temporary_storage = Gemma::Storage::Memory.new
+    config.permanent_storage = Gemma::Storage::Memory.new
+    {"other_cache", "other_store"}.each do |storage_name|
+      config.register_additional_storage_named(storage_name, Gemma::Storage::Memory.new)
     end
   end
 end

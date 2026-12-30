@@ -1,13 +1,13 @@
 require "../spec_helper"
-require "../../src/gemma/plugins/determine_mime_type"
+require "../../src/gemma/uploader_features/detect_mime_type_with_chosen_tool"
 
 # Reads MIME types from content with the `file` command, so the cached
 # reference spec can tell "read from the stored bytes" apart from "missing".
 class ContentMimeTypeUploader < Gemma::Uploader
-  include Gemma::Plugins::DetermineMimeType
+  include Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool
 
-  def self.mime_type_tool : Gemma::Plugins::DetermineMimeType::Tools
-    Gemma::Plugins::DetermineMimeType::Tools::File
+  def self.tool_used_to_detect_mime_type : Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool::MimeTypeTool
+    Gemma::UploaderFeatures::DetectMimeTypeWithChosenTool::MimeTypeTool::FileCommand
   end
 end
 
@@ -16,25 +16,25 @@ end
 describe "traversal probe" do
   it "refuses cached-file JSON whose id climbs out of the storage root" do
     with_file_system_storages do |_root|
-      attacher = Gemma::Attacher.new
+      attacher = Gemma::FileAttachment.new
       climbing_id = "../" * 12 + "etc/hosts"
 
-      expect_raises(Gemma::InvalidLocation) do
-        attacher.attach_cached(%({"id":"#{climbing_id}","storage_key":"cache","metadata":{}}))
+      expect_raises(Gemma::InvalidStorageLocationError) do
+        attacher.attach_temporary_file_from_reference(%({"id":"#{climbing_id}","storage_key":"temporary","metadata":{}}))
       end
-      attacher.file.should be_nil
+      attacher.attached_file.should be_nil
     end
   end
 
   it "takes size and MIME type from the cached file, not from the client's JSON" do
     with_file_system_storages do |_root|
       png_bytes = image.getb_to_end
-      cached = ContentMimeTypeUploader.upload(IO::Memory.new(png_bytes), "cache")
-      attacher = ContentMimeTypeUploader::Attacher.new
-      attacher.attach_cached(%({"id":"#{cached.id}","storage_key":"cache","metadata":{"size":1,"mime_type":"text/plain"}}))
+      cached = ContentMimeTypeUploader.upload_to_storage_named("temporary", IO::Memory.new(png_bytes))
+      attacher = ContentMimeTypeUploader::FileAttachment.new
+      attacher.attach_temporary_file_from_reference(%({"id":"#{cached.storage_location}","storage_key":"temporary","metadata":{"size":1,"mime_type":"text/plain"}}))
 
-      attached = attacher.file || raise "setup: nothing attached"
-      attached.size.should eq(png_bytes.size)
+      attached = attacher.attached_file || raise "setup: nothing attached"
+      attached.size_in_bytes.should eq(png_bytes.size)
       attached.mime_type.should eq("image/png")
     end
   end

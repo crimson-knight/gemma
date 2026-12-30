@@ -1,33 +1,33 @@
 module Gemma
   module Storage
     # The contract every storage implements. A storage only ever receives an
-    # `IO` to read from; the uploader opens an `UploadedFile` source and
+    # `IO` to read from; the uploader opens a `StoredFile` source and
     # streams it, so no storage needs to know about other storages.
     abstract class Base
-      # Copies everything *io* has left into the location *id*. *metadata*
+      # Copies everything *file_contents* has left into the location *storage_location*. *metadata*
       # describes the file (a storage may turn `filename` and `mime_type`
-      # into headers). The storage never closes *io*.
+      # into headers). The storage never closes *file_contents*.
       #
-      # When reading *io* raises (an IO error, or `Gemma::FileTooLarge` from
-      # the uploader's size limit), the storage writes nothing at *id*: a
+      # When reading *file_contents* raises (an IO error, or `Gemma::FileExceedsMaximumSizeError` from
+      # the uploader's size limit), the storage writes nothing at *storage_location*: a
       # file already there stays as it was and no partial file appears. The
       # built-in storages stage the bytes first and publish them only once
-      # *io* is fully read.
-      abstract def upload(io : IO, id : String, metadata : Metadata = Metadata.new) : Nil
+      # *file_contents* is fully read.
+      abstract def write_file(file_contents : IO, storage_location : String, metadata : FileMetadata = FileMetadata.new) : Nil
 
-      # Returns the file at *id* opened for reading. The caller closes it.
-      # Raises `Gemma::FileNotFound` when there is no such file.
-      abstract def open(id : String) : IO
+      # Returns the file at *storage_location* opened for reading. The caller closes it.
+      # Raises `Gemma::FileNotFoundInStorageError` when there is no such file.
+      abstract def open_file_for_reading(storage_location : String) : IO
 
-      # Returns a URL to the file at *id*; storages document the options
+      # Returns a URL to the file at *storage_location*; storages document the options
       # they accept.
-      abstract def url(id : String, **options) : String
+      abstract def url_of_file_at(storage_location : String, **options) : String
 
-      # Returns whether a file exists at *id*.
-      abstract def exists?(id : String) : Bool
+      # Returns whether a file exists at *storage_location*.
+      abstract def does_file_exist_at?(storage_location : String) : Bool
 
-      # Deletes the file at *id*. Deleting a missing file is not an error.
-      abstract def delete(id : String) : Nil
+      # Deletes the file at *storage_location*. Deleting a missing file is not an error.
+      abstract def delete_file_at(storage_location : String) : Nil
     end
   end
 end

@@ -1,11 +1,38 @@
 module Gemma
-  # Holds Gemma's configuration. Apps change it in `Gemma.configure`, usually
-  # from `config/initializers/gemma.cr`.
+  # Holds the storage adapters configured at boot.
   class Settings
-    # Storages by name, e.g. `"cache"` and `"store"`.
-    property storages : Hash(String, Storage::Base) = Hash(String, Storage::Base).new
+    property temporary_storage : Storage::Base?
+    property permanent_storage : Storage::Base?
+    @additional_storages_by_name = Hash(String, Storage::Base).new
+
+    # :nodoc:
+    def self.canonical_storage_name(storage_name : String) : String
+      case storage_name
+      when "cache" then "temporary"
+      when "store" then "permanent"
+      else              storage_name
+      end
+    end
+
+    # Registers another adapter while protecting the names used in saved rows.
+    def register_additional_storage_named(storage_name : String, storage : Storage::Base) : Nil
+      case self.class.canonical_storage_name(storage_name)
+      when "temporary", "permanent"
+        raise ArgumentError.new("Storage name #{storage_name.inspect} is reserved for temporary_storage or permanent_storage")
+      end
+      @additional_storages_by_name[storage_name] = storage
+    end
+
+    # :nodoc:
+    def storage_named?(storage_name : String) : Storage::Base?
+      case self.class.canonical_storage_name(storage_name)
+      when "temporary" then temporary_storage
+      when "permanent" then permanent_storage
+      else                  @additional_storages_by_name[storage_name]?
+      end
+    end
   end
 
-  # The one settings object shared by `Gemma` and every uploader subclass.
-  SETTINGS = Settings.new
+  # :nodoc:
+  SHARED_SETTINGS = Settings.new
 end

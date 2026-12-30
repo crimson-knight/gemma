@@ -1,10 +1,12 @@
 # Gemma Test Coverage Report
 
-## Current Test Suite Status
+This historical snapshot predates the SQLite integration suite. The current tests use real Grant models and a per-process database in `spec/grant_helper.cr`. See [the complete guide](GRANT_COMPLETE_GUIDE.md) for the current behavior.
+
+## Original Test Suite Status
 
 ### Overall Results
 - **Total Tests**: 100 examples
-- **Passing**: 99 examples  
+- **Passing**: 99 examples
 - **Failures**: 0
 - **Pending**: 1 (file system directory cleanup test)
 
@@ -16,10 +18,10 @@
    - Storage configuration
    - File handling
 
-2. **UploadedFile** (`spec/gemma/uploaded_file_spec.cr`) 
+2. **StoredFile** (`spec/gemma/stored_file_spec.cr`)
    - Extension extraction (Fixed segfault issue)
-   - Metadata handling
-   - File operations (open, close, download, stream)
+   - FileMetadata handling
+   - File operations (`open_for_reading`, `download_to_temporary_file`, `copy_contents_to`)
    - File replacement and deletion
    - 42 test cases - All passing
 
@@ -33,19 +35,19 @@
      - S3 operations mocked and tested
    - **Memory** (used in test helpers)
 
-4. **Plugins**
-   - AddMetadata plugin
-   - DetermineMimeType plugin  
-   - StoreDimensions plugin
+4. **UploaderFeatures**
+   - read_custom_metadata_from override
+   - DetectMimeTypeWithChosenTool plugin
+   - RecordImageDimensions plugin
 
 ### New Grant Integration Tests
 
 #### Test File Created
-`spec/gemma/grant/attachable_spec.cr` - **Comprehensive test suite with 30+ test cases**
+`spec/integration/grant_attachment_spec.cr` - **Comprehensive test suite with 30+ test cases**
 
 #### Coverage Areas
 
-##### 1. Single Attachments (`has_one_attached`)
+##### 1. Single Attachments (`has_one_attached_file`)
 ✅ **Input Handling**
 - Accepts IO objects
 - Accepts nil to remove attachments
@@ -55,7 +57,7 @@
 
 ✅ **Retrieval**
 - Returns nil when no attachment
-- Returns UploadedFile when attached
+- Returns StoredFile when attached
 - Provides URL generation
 
 ✅ **Lifecycle**
@@ -64,7 +66,7 @@
 - Destroys attachments on record destroy
 - Tracks changes properly
 
-##### 2. Multiple Attachments (`has_many_attached`)
+##### 2. Multiple Attachments (`has_many_attached_files`)
 ✅ **Input Handling**
 - Accepts arrays of IO objects
 - Accepts arrays of HTTP::FormData::Part
@@ -73,7 +75,7 @@
 ✅ **Collection Management**
 - add_<singular> method for appending
 - remove_<singular> for selective removal
-- clear_<collection> for removing all
+- remove_all_<collection> for removing all
 - Proper change tracking
 
 ✅ **Lifecycle**
@@ -95,14 +97,14 @@
 #### Issues Encountered
 1. **Macro Compilation Errors**: Crystal macro syntax differs from Ruby
    - **Resolution**: Simplified macro structure, removed named parameters
-   
+
 2. **HTTP::FormData::Part Mocking**: Initial mock conflicted with stdlib
    - **Resolution**: Used actual HTTP module instead of mock
 
 3. **Namespace Issues**: Module vs Class confusion
    - **Resolution**: Changed module Gemma to class Gemma
 
-#### Current Blockers
+#### Blockers at the time of this report
 The Grant integration tests cannot be fully executed because:
 - They require actual Grant ORM models with database connections
 - Grant ORM callbacks (before_save, after_save, after_destroy) need real implementation
@@ -137,9 +139,9 @@ The Grant integration tests cannot be fully executed because:
 | Component | Coverage | Status |
 |-----------|----------|--------|
 | Core Gemma | High | ✅ Passing |
-| UploadedFile | High | ✅ Passing |
+| StoredFile | High | ✅ Passing |
 | Storage Adapters | Medium | ✅ Passing |
-| Plugins | Medium | ✅ Passing |
+| UploaderFeatures | Medium | ✅ Passing |
 | Grant Integration | Comprehensive (Design) | ⚠️ Needs real DB |
 
 ## Quality Metrics

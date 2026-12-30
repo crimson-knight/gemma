@@ -1,6 +1,6 @@
 require "../spec_helper"
 
-# followup-10-evidence/finalize_probe.cr: `Attacher#finalize` doubled as the
+# followup-10-evidence/finalize_probe.cr: `FileAttachment#finalize` doubled as the
 # GC finalizer, so collecting an abandoned attacher promoted its file. The
 # probe runs in its own process because, while the defect was open, a
 # collection that ran those finalizers could spin inside the collector and
@@ -13,20 +13,20 @@ describe "finalize probe" do
 
       STORE = Gemma::Storage::Memory.new
       Gemma.configure do |config|
-        config.storages["cache"] = Gemma::Storage::Memory.new
-        config.storages["store"] = STORE
+        config.temporary_storage = Gemma::Storage::Memory.new
+        config.permanent_storage = STORE
       end
 
       def abandon_cached_attachers(count : Int32) : Nil
         count.times do
-          attacher = Gemma::Attacher.new
-          attacher.attach_cached(IO::Memory.new("abandoned upload"))
+          attacher = Gemma::FileAttachment.new
+          attacher.attach_new_upload(IO::Memory.new("abandoned upload"))
         end
       end
 
       abandon_cached_attachers(20)
       5.times { GC.collect }
-      stored_count = STORE.store.size
+      stored_count = STORE.contents_by_storage_location.size
       puts "store objects after GC: #{stored_count}"
       exit(stored_count == 0 ? 0 : 1)
       CRYSTAL

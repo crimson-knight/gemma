@@ -32,12 +32,12 @@ require "../../spec_helper"
     signed_at = Time.utc
     headers = HTTP::Headers{
       "Host"                 => host_header,
-      "X-Amz-Date"           => Gemma::Storage::S3::SignatureV4.long_date(signed_at),
-      "X-Amz-Content-Sha256" => Gemma::Storage::S3::SignatureV4::EMPTY_PAYLOAD_HASH,
+      "X-Amz-Date"           => Gemma::Storage::S3::SignatureVersion4.long_date(signed_at),
+      "X-Amz-Content-Sha256" => Gemma::Storage::S3::SignatureVersion4::EMPTY_PAYLOAD_HASH,
     }
-    signer = Gemma::Storage::S3::SignatureV4.new(settings.access_key, settings.secret_key, MINIO_REGION)
+    signer = Gemma::Storage::S3::SignatureVersion4.new(settings.access_key, settings.secret_key, MINIO_REGION)
     signature = signer.sign("PUT", "/#{bucket}", [] of {String, String}, headers,
-      Gemma::Storage::S3::SignatureV4::EMPTY_PAYLOAD_HASH, signed_at)
+      Gemma::Storage::S3::SignatureVersion4::EMPTY_PAYLOAD_HASH, signed_at)
     headers["Authorization"] = signature.authorization_header
     response = HTTP::Client.new(uri).exec(HTTP::Request.new("PUT", "/#{bucket}", headers))
     raise "bucket creation failed: #{response.status_code} #{response.body}" unless response.success?
@@ -50,8 +50,8 @@ require "../../spec_helper"
     WebMock.allow_net_connect = true
     begin
       create_bucket(settings, bucket)
-      client = Gemma::Storage::S3::Client.new(MINIO_REGION, settings.access_key, settings.secret_key, endpoint: settings.endpoint)
-      yield settings, bucket, Gemma::Storage::S3.new(bucket: bucket, client: client, prefix: "uploads")
+      client = Gemma::Storage::S3::Client.new(MINIO_REGION, settings.access_key, settings.secret_key, endpoint_url: settings.endpoint)
+      yield settings, bucket, Gemma::Storage::S3.new(bucket_name: bucket, client: client, key_prefix: "uploads")
     ensure
       WebMock.allow_net_connect = false
     end
@@ -61,36 +61,36 @@ require "../../spec_helper"
     it "uploads, checks, reads, presigns and deletes an object" do
       with_minio_storage do |_settings, _bucket, storage|
         content = "binary\u0000payload ✓ #{Random::Secure.hex(8)}"
-        metadata = Gemma::Metadata.new(filename: "résumé photo.jpg")
+        metadata = Gemma::FileMetadata.new(original_filename: "résumé photo.jpg")
         id = "nested dir/résumé photo.jpg"
 
-        storage.exists?(id).should be_false
-        storage.upload(IO::Memory.new(content), id, metadata)
-        storage.exists?(id).should be_true
+        storage.does_file_exist_at?(id).should be_false
+        storage.write_file(IO::Memory.new(content), id, metadata)
+        storage.does_file_exist_at?(id).should be_true
 
-        io = storage.open(id)
+        io = storage.open_file_for_reading(id)
         io.pos.should eq(0)
         io.gets_to_end.should eq(content)
 
-        presigned_uri = URI.parse(storage.url(id, expires_in: 5.minutes))
+        presigned_uri = URI.parse(storage.url_of_file_at(id, expires_in: 5.minutes))
         presigned = HTTP::Client.new(presigned_uri).get(presigned_uri.request_target)
         presigned.status_code.should eq(200)
         presigned.body.should eq(content)
-        presigned.headers["Content-Disposition"].should eq(Gemma::ContentDisposition.inline("résumé photo.jpg"))
+        presigned.headers["Content-Disposition"].should eq(Gemma::ContentDisposition.header_to_show_in_browser("résumé photo.jpg"))
 
-        storage.delete(id)
-        storage.exists?(id).should be_false
-        expect_raises(Gemma::FileNotFound) { storage.open(id) }
+        storage.delete_file_at(id)
+        storage.does_file_exist_at?(id).should be_false
+        expect_raises(Gemma::FileNotFoundInStorageError) { storage.open_file_for_reading(id) }
       end
     end
 
     it "reports a bad signature with the status code and the raw body" do
       with_minio_storage do |settings, bucket, _storage|
-        wrong_client = Gemma::Storage::S3::Client.new(MINIO_REGION, settings.access_key, "wrong-secret", endpoint: settings.endpoint)
-        wrong_storage = Gemma::Storage::S3.new(bucket: bucket, client: wrong_client)
+        wrong_client = Gemma::Storage::S3::Client.new(MINIO_REGION, settings.access_key, "wrong-secret", endpoint_url: settings.endpoint)
+        wrong_storage = Gemma::Storage::S3.new(bucket_name: bucket, client: wrong_client)
 
-        expect_raises(Gemma::Storage::S3::ResponseError, /HTTP 403: .*SignatureDoesNotMatch/m) do
-          wrong_storage.upload(IO::Memory.new("x"), "denied.txt")
+        expect_raises(Gemma::Storage::S3::UnexpectedResponseError, /HTTP 403: .*SignatureDoesNotMatch/m) do
+          wrong_storage.write_file(IO::Memory.new("x"), "denied.txt")
         end
       end
     end

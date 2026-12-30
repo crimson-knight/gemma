@@ -1,5 +1,7 @@
 # Gemma Test Analysis and Grant Integration Plan
 
+This is the original planning record. For the current API, setup and working SQLite examples, see [Grant integration](GRANT_INTEGRATION.md) and [the complete guide](GRANT_COMPLETE_GUIDE.md).
+
 ## Part 1: Commented Out Tests Analysis
 
 ### Found Commented Tests
@@ -7,13 +9,13 @@
 1. **File: `spec/gemma/storage/file_system_spec.cr`**
    - Line 170-177: Test for "cleans moved file's directory"
    - **Issue**: The test is attempting to test file movement cleanup functionality
-   - **Recommendation**: Can be re-enabled after fixing the `location` parameter issue
+   - **Recommendation**: Can be re-enabled after fixing the storage location argument
    - **Fix needed**: Update the upload method call to use proper named parameters
 
-2. **File: `spec/gemma/uploaded_file_spec.cr`**
+2. **File: `spec/gemma/stored_file_spec.cr`**
    - Lines 68-71: Test for extension extraction from ID
    - Lines 80-83: Test for extension extraction from metadata filename
-   - **Issue**: Both tests cause "Invalid memory access (signal 11) at address 0x0" 
+   - **Issue**: Both tests cause "Invalid memory access (signal 11) at address 0x0"
    - **Root Cause**: Likely a null pointer dereference in the extension extraction logic
    - **Recommendation**: Debug the extension extraction method to handle edge cases properly
 
@@ -22,13 +24,13 @@
 1. **File System Test (line 170-177)**:
    ```crystal
    # Current (broken):
-   uploaded_file = subject.upload(fakeio, location: "a/a/a.jpg")
-   
+   uploaded_file = subject.upload_file(fakeio, storage_location: "a/a/a.jpg")
+
    # Fixed:
-   uploaded_file = subject.upload(fakeio, "a/a/a.jpg")
+   subject.write_file(fakeio, "a/a/a.jpg")
    ```
 
-2. **Extension Tests**: Need to investigate the segfault in the `#extension` method when processing filenames with extensions.
+2. **Extension Tests**: Need to investigate the segfault in the `#filename_extension` method when processing filenames with extensions.
 
 ## Part 2: Grant ORM Integration Plan
 
@@ -40,14 +42,14 @@
 # src/gemma/grant.cr
 module Gemma
   module Grant
-    module Attachable
+    module ModelWithAttachedFiles
       # This module will be included in Grant models
       macro included
-        macro has_one_attached(name, uploader = nil)
+        macro has_one_attached_file(attachment_name, uploaded_with = Gemma::Uploader)
           # Implementation here
         end
-        
-        macro has_many_attached(name, uploader = nil)
+
+        macro has_many_attached_files(attachment_name, uploaded_with = Gemma::Uploader, name_of_one_file = nil)
           # Implementation here
         end
       end
@@ -59,34 +61,34 @@ end
 ### Implementation Strategy
 
 #### Phase 1: Core Attachment Module
-1. Create `src/gemma/grant/attachable.cr` with base macros
-2. Implement `has_one_attached` macro that:
+1. Create `src/gemma/grant/model_with_attached_files.cr` with base macros
+2. Implement `has_one_attached_file` macro that:
    - Creates a getter/setter for single file attachment
    - Handles JSON serialization/deserialization
-   - Integrates with Grant's callbacks (before_save, after_save)
-   
-3. Implement `has_many_attached` macro that:
+   - Integrates with Grant's callbacks (before_save, after_save_commit)
+
+3. Implement `has_many_attached_files` macro that:
    - Creates array-based attachment management
    - Handles multiple file uploads
-   - Provides collection methods (add, remove, clear)
+   - Provides collection methods (add_image, remove_image, remove_all_images)
 
 #### Phase 2: Grant Model Integration
 ```crystal
-class Document < Grant::Model
-  include Gemma::Grant::Attachable
-  
+class Document < Grant::Base
+  include Gemma::Grant::ModelWithAttachedFiles
+
   # Single attachment
-  has_one_attached :avatar, uploader: AvatarUploader
-  
+  has_one_attached_file :avatar, uploaded_with: AvatarUploader
+
   # Multiple attachments
-  has_many_attached :images, uploader: ImageUploader
+  has_many_attached_files :images, uploaded_with: ImageUploader
 end
 ```
 
 #### Phase 3: Database Schema Support
 - Store attachment data as JSON in database columns
-- Column naming convention: `{name}_data` for has_one_attached
-- Column naming convention: `{name}_data` with JSON array for has_many_attached
+- Column naming convention: `{name}_data` for has_one_attached_file
+- Column naming convention: `{name}_data` with JSON array for has_many_attached_files
 
 ### Key Features to Implement
 
@@ -102,8 +104,8 @@ end
 class AddAttachmentsToDocuments < Grant::Migration
   def up
     alter_table :documents do
-      add_column :avatar_data, :json
-      add_column :images_data, :json
+      add_column :avatar_data, :text
+      add_column :images_data, :text
     end
   end
 end
@@ -117,15 +119,15 @@ document.avatar = params.files["avatar"] # HTTP::FormData::Part
 document.save
 
 # Access attachment
-document.avatar.url
-document.avatar.metadata
+document.url_of_avatar
+document.avatar.try(&.metadata)
 
 # Upload multiple files
-document.images = params.files.select("images[]")
+document.list_of_images = params.files.select("images[]")
 document.save
 
 # Access multiple attachments
-document.images.each do |image|
+document.list_of_images.each do |image|
   puts image.url
 end
 ```
@@ -134,16 +136,16 @@ end
 
 ### Step 1: Fix Existing Tests (Priority: High)
 - [ ] Fix file_system_spec.cr line 170-177
-- [ ] Debug and fix segfault in uploaded_file_spec.cr extension tests
+- [ ] Debug and fix segfault in stored_file_spec.cr extension tests
 
 ### Step 2: Create Grant Integration Module (Priority: High)
 - [ ] Create `src/gemma/grant/` directory structure
-- [ ] Implement `Attachable` module with macros
-- [ ] Add single attachment support (`has_one_attached`)
-- [ ] Add multiple attachment support (`has_many_attached`)
+- [ ] Implement `ModelWithAttachedFiles` module with macros
+- [ ] Add single attachment support (`has_one_attached_file`)
+- [ ] Add multiple attachment support (`has_many_attached_files`)
 
 ### Step 3: Add Grant-specific Features (Priority: Medium)
-- [ ] Callback integration (before_save, after_save, after_destroy)
+- [ ] Callback integration (before_save, after_save_commit, after_destroy_commit)
 - [ ] Validation helpers
 - [ ] Migration generators
 
@@ -168,6 +170,6 @@ end
 
 1. Fix the commented tests to ensure core functionality works
 2. Create basic Grant integration module structure
-3. Implement minimal viable `has_one_attached` macro
+3. Implement minimal viable `has_one_attached_file` macro
 4. Test with a simple Grant model
 5. Iterate and expand functionality

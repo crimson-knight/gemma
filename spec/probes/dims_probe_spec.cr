@@ -1,7 +1,7 @@
 require "../spec_helper"
 
-# followup-10-evidence/dims_probe.cr: an uploader with StoreDimensions
-# returned the base `Gemma::UploadedFile`, and the plugin's typed `width`
+# followup-10-evidence/dims_probe.cr: an uploader with RecordImageDimensions
+# returned the base `Gemma::StoredFile`, and the plugin's typed `width`
 # reader did not compile.
 describe "dims probe" do
   it "gives an uploader's files a typed width and height" do
@@ -9,13 +9,13 @@ describe "dims probe" do
       require "gemma"
 
       class AvatarUploader < Gemma::Uploader
-        include Gemma::Plugins::StoreDimensions
+        include Gemma::UploaderFeatures::RecordImageDimensions
       end
 
-      Gemma.configure { |config| config.storages["store"] = Gemma::Storage::Memory.new }
-      file = AvatarUploader.upload(File.open("spec/support/300x300.png"), "store")
-      width : Int32? = file.metadata.width
-      height : Int32? = file.metadata.height
+      Gemma.configure { |config| config.permanent_storage = Gemma::Storage::Memory.new }
+      file = AvatarUploader.upload_to_storage_named("permanent", File.open("spec/support/300x300.png"))
+      width : Int32? = file.metadata.width_in_pixels
+      height : Int32? = file.metadata.height_in_pixels
       exit(width == 300 && height == 300 ? 0 : 1)
       CRYSTAL
 

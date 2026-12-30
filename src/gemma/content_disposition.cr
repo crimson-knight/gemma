@@ -5,9 +5,9 @@ module Gemma
   # RFC 5987 (RFC 8187).
   #
   # ```
-  # Gemma::ContentDisposition.inline("résumé.pdf")
+  # Gemma::ContentDisposition.header_to_show_in_browser("résumé.pdf")
   # # => "inline; filename=\"r%3Fsum%3F.pdf\"; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf"
-  # Gemma::ContentDisposition.attachment # => "attachment"
+  # Gemma::ContentDisposition.header_to_download # => "attachment"
   # ```
   module ContentDisposition
     # Bytes escaped inside the quoted ASCII `filename` fallback.
@@ -22,17 +22,17 @@ module Gemma
     end
 
     # Returns an `inline` disposition, with *filename* when given.
-    def self.inline(filename : String? = nil) : String
-      build(Disposition::Inline, filename)
+    def self.header_to_show_in_browser(filename : String? = nil) : String
+      build_header(Disposition::Inline, filename)
     end
 
     # Returns an `attachment` disposition, with *filename* when given.
-    def self.attachment(filename : String? = nil) : String
-      build(Disposition::Attachment, filename)
+    def self.header_to_download(filename : String? = nil) : String
+      build_header(Disposition::Attachment, filename)
     end
 
     # Returns the header value for *disposition* and *filename*.
-    def self.build(disposition : Disposition, filename : String? = nil) : String
+    def self.build_header(disposition : Disposition, filename : String? = nil) : String
       disposition_type = disposition.to_s.downcase
       return disposition_type unless filename
 

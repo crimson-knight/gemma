@@ -6,7 +6,7 @@ require "./s3/*"
 
 module Gemma
   module Storage
-    # Stores files in an S3-compatible bucket: AWS S3, DigitalOcean Spaces,
+    # Stores files in an S3-compatible bucket_name: AWS S3, DigitalOcean Spaces,
     # MinIO. It talks to the service through `Gemma::Storage::S3::Client`,
     # which signs requests with AWS Signature Version 4 and needs no XML
     # library.
@@ -14,65 +14,65 @@ module Gemma
     # ```
     # client = Gemma::Storage::S3::Client.new("nyc3", "key", "secret",
     #   endpoint: "https://nyc3.digitaloceanspaces.com")
-    # storage = Gemma::Storage::S3.new(bucket: "my-bucket", client: client, prefix: "uploads")
+    # storage = Gemma::Storage::S3.new(bucket_name: "my-bucket", client: client, key_prefix: "uploads")
     # ```
     class S3 < Storage::Base
       DEFAULT_URL_EXPIRY = 1.day
 
-      getter bucket : String
+      getter bucket_name : String
       getter client : Client
-      getter? public : Bool
+      getter? are_files_public : Bool
 
       # Initializes a storage for uploading to S3.
       #
-      # :bucket
+      # :bucket_name
       # : (Required). Name of the S3 bucket.
       #
       # :client
       # : (Required). A `Gemma::Storage::S3::Client` holding the region,
       #   credentials, endpoint and addressing style.
       #
-      # :prefix
+      # :key_prefix
       # : "Directory" inside the bucket to store files into.
       #
-      # :upload_options
+      # :headers_sent_with_each_upload
       # : Additional headers sent with every upload, e.g. `{"x-amz-acl" => "private"}`.
       #
-      # :public
+      # :are_files_public
       # : Sets public access (`x-amz-acl: public-read`) on every uploaded file.
       #
       def initialize(
-        @bucket : String,
+        @bucket_name : String,
         @client : Client,
-        @prefix : String? = nil,
-        @upload_options : Hash(String, String) = Hash(String, String).new,
-        @public : Bool = false,
+        @key_prefix : String? = nil,
+        @headers_sent_with_each_upload : Hash(String, String) = Hash(String, String).new,
+        @are_files_public : Bool = false,
       )
       end
 
-      # Uploads everything *io* has left as the object *id*. The storage's
-      # `upload_options` are sent as headers; a `filename` in *metadata* then
+      # Uploads everything *file_contents* has left as the object *storage_location*. The storage's
+      # `headers_sent_with_each_upload` are sent as headers; a `filename` in *metadata* then
       # sets an RFC 6266 `Content-Disposition` header and a `mime_type` sets
       # `Content-Type`, replacing any configured header of the same name.
       #
-      # Files a browser would run (`Analyzers::ACTIVE_CONTENT_TYPES`, such as SVG) get
+      # Files a browser would run (`FileTypeDetection::LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN`, such as SVG) get
       # `Content-Disposition: attachment` whatever their filename.
       #
       # SigV4 signs a hash of the payload, so the body is first spooled to a
       # temporary file while it is hashed, then streamed from that file. The
-      # PUT starts only after *io* is fully read, so an upload that fails
-      # while reading (`Gemma::FileTooLarge`, say) writes nothing, and memory
+      # PUT starts only after *file_contents* is fully read, so an upload that fails
+      # while reading (`Gemma::FileExceedsMaximumSizeError`, say) writes nothing, and memory
       # use stays flat whatever the file's size.
-      def upload(io : IO, id : String, metadata : Metadata = Metadata.new) : Nil
-        headers = @upload_options.dup
-        headers["x-amz-acl"] = "public-read" if public?
+      def write_file(file_contents : IO, storage_location : String, metadata : FileMetadata = FileMetadata.new) : Nil
+        headers = @headers_sent_with_each_upload.dup
+        headers["x-amz-acl"] = "public-read" if are_files_public?
         mime_type = metadata.mime_type
         # A browser runs script inside SVG (and HTML or XML) opened inline,
         # so such files are always served as downloads.
-        if mime_type && Analyzers::ACTIVE_CONTENT_TYPES.includes?(mime_type)
-          set_header(headers, "Content-Disposition", ContentDisposition.attachment(metadata.filename))
-        elsif filename = metadata.filename
-          set_header(headers, "Content-Disposition", ContentDisposition.inline(filename))
+        if mime_type && FileTypeDetection::LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN.includes?(mime_type)
+          set_header(headers, "Content-Disposition", ContentDisposition.header_to_download(metadata.original_filename))
+        elsif filename = metadata.original_filename
+          set_header(headers, "Content-Disposition", ContentDisposition.header_to_show_in_browser(filename))
         end
         set_header(headers, "Content-Type", mime_type) if mime_type
 
@@ -80,10 +80,10 @@ module Gemma
         begin
           digest = Digest::SHA256.new
           hashing_writer = IO::Digest.new(spool, digest, mode: IO::Digest::DigestMode::Write)
-          size = IO.copy(io, hashing_writer).to_i64
+          size = IO.copy(file_contents, hashing_writer).to_i64
           spool.flush
           spool.rewind
-          client.put_object(bucket, object_key(id), spool, size, digest.final.hexstring, headers)
+          client.put_object(bucket_name, object_key_for(storage_location), spool, size, digest.final.hexstring, headers)
         ensure
           spool.close
           spool.delete
@@ -95,11 +95,11 @@ module Gemma
       # The object is spooled to an unlinked temporary file, so memory use
       # stays flat whatever its size and the bytes vanish when the caller
       # closes the IO. The HTTP connection is already closed.
-      # Raises `Gemma::FileNotFound` when the object does not exist.
-      def open(id : String) : IO
+      # Raises `Gemma::FileNotFoundInStorageError` when the object does not exist.
+      def open_file_for_reading(storage_location : String) : IO
         spool = File.tempfile("gemma-s3-download")
         begin
-          client.get_object(bucket, object_key(id)) do |response|
+          client.get_object(bucket_name, object_key_for(storage_location)) do |response|
             if body_io = response.body_io?
               IO.copy(body_io, spool)
             else
@@ -116,38 +116,38 @@ module Gemma
           # Unlinked now; the open descriptor keeps the bytes readable.
           spool.delete
         end
-      rescue error : ResponseError
+      rescue error : UnexpectedResponseError
         raise error unless error.status_code == 404
-        raise Gemma::FileNotFound.new("file #{id.inspect} not found on storage: #{error.message}", cause: error)
+        raise Gemma::FileNotFoundInStorageError.new("file #{storage_location.inspect} not found on storage: #{error.message}", cause: error)
       end
 
       # Returns a presigned GET URL to the file. Pass `expires_in:` (a
       # `Time::Span`, or a number of seconds as an integer or float) to change
       # the default of one day. Raises `ArgumentError` for any other value.
-      def url(id : String, **options) : String
-        client.presigned_url(bucket, object_key(id), expires_in: url_expiry(options[:expires_in]?))
+      def url_of_file_at(storage_location : String, **options) : String
+        client.presigned_url(bucket_name, object_key_for(storage_location), expires_in: url_expiry(options[:expires_in]?))
       end
 
       # Returns true if the file exists on S3. S3 answers 403 instead of 404
       # for a missing object when the credentials may not list the bucket, so
-      # both mean "does not exist"; any other failure raises `ResponseError`.
-      def exists?(id : String) : Bool
-        client.head_object(bucket, object_key(id))
+      # both mean "does not exist"; any other failure raises `UnexpectedResponseError`.
+      def does_file_exist_at?(storage_location : String) : Bool
+        client.head_object(bucket_name, object_key_for(storage_location))
         true
-      rescue error : ResponseError
+      rescue error : UnexpectedResponseError
         raise error unless {403, 404}.includes?(error.status_code)
         false
       end
 
       # Deletes the file.
-      def delete(id : String) : Nil
-        client.delete_object(bucket, object_key(id))
+      def delete_file_at(storage_location : String) : Nil
+        client.delete_object(bucket_name, object_key_for(storage_location))
         nil
       end
 
-      # Returns object key with potential prefix.
-      def object_key(id : String) : String
-        @prefix ? [@prefix, id].join("/") : id
+      # Returns object key with potential key_prefix.
+      def object_key_for(storage_location : String) : String
+        @key_prefix ? [@key_prefix, storage_location].join("/") : storage_location
       end
 
       # Sets *header_name*, dropping any configured header that differs only

@@ -25,61 +25,61 @@ before and after the third document is removed.
 
 ## Choose an attachment
 
-Include `Gemma::Grant::Attachable` in a `Grant::Base` subclass. Each
+Include `Gemma::Grant::ModelWithAttachedFiles` in a `Grant::Base` subclass. Each
 declaration needs one nullable TEXT column in the database. Grant gets
 the typed column definition from the attachment macro.
 
 | Declaration | Database column | Read | Change |
 | --- | --- | --- | --- |
-| `has_one_attached :avatar` | `avatar_data` | `user.avatar` returns a `Gemma::UploadedFile?` | Assign an IO or multipart part. Assign `nil` to remove. |
-| `has_many_attached :documents` | `documents_data` | `user.documents` returns an array, empty by default | Assign an array to replace the list, or use `add_document`, `remove_document` and `clear_documents`. |
+| `has_one_attached_file :avatar` | `avatar_data` | `user.avatar` returns a `Gemma::StoredFile?` | Assign an IO or multipart part. Assign `nil` to remove. |
+| `has_many_attached_files :documents` | `documents_data` | `user.list_of_documents` returns an array, empty by default | Assign an array to replace the list, or use `add_document`, `remove_document` and `remove_all_documents`. |
 
-For irregular plurals, `has_many_attached :photos, singular: picture`
+For irregular plurals, `has_many_attached_files :photos, name_of_one_file: picture`
 generates `add_picture` and `remove_picture`. Pass the uploaded file from
-the list to the removal method. Use `avatar_changed?` and
-`documents_changed?` to inspect unsaved assignments.
+the list to the removal method. Use `has_avatar_changed?` and
+`have_documents_changed?` to inspect unsaved assignments.
 
-Use `user.avatar_url` for a nullable URL or call `url` on a file. A storage
+Use `user.url_of_avatar` for a nullable URL or call `url` on a file. A storage
 determines its URL format and options. See [S3 storage](README.md#s3-storage)
 for private links and expiration. To read the original bytes, use
-`file.open(&.gets_to_end)` for small files or consume the IO in chunks.
+`file.open_for_reading(&.gets_to_end)` for small files or consume the IO in chunks.
 
 ## Choose a location and size limit
 
 A custom uploader can keep avatars together and bound each upload as
 Gemma reads it. Pass the class with
-`has_one_attached :avatar, uploader: AvatarUploader` in place of the basic
+`has_one_attached_file :avatar, uploaded_with: AvatarUploader` in place of the basic
 declaration.
 
 ```crystal
 class AvatarUploader < Gemma::Uploader
-  def max_size : Int64?
+  def maximum_file_size_in_bytes : Int64?
     5_000_000_i64
   end
 
-  def generate_location(metadata : Gemma::Metadata) : String
+  def generate_storage_location_for(metadata : Gemma::FileMetadata) : String
     File.join("avatars", super)
   end
 end
 ```
 
-An oversized stream raises `Gemma::FileTooLarge` during assignment.
+An oversized stream raises `Gemma::FileExceedsMaximumSizeError` during assignment.
 A model validation runs later and adds an error to the model.
 
 ## Validate before saving
 
-Include `Gemma::Grant::AttachmentValidators` alongside
-`Gemma::Grant::Attachable`. Choose the rules that apply to the model.
+Include `Gemma::Grant::AttachedFileValidationRules` alongside
+`Gemma::Grant::ModelWithAttachedFiles`. Choose the rules that apply to the model.
 
 ```crystal
-validates_attachment_presence_of :avatar
-validates_attachment_size_of :avatar, maximum: 5_000_000
-validates_attachment_type_of :avatar, accept: ["image/png", "image/jpeg"]
-validates_attachment_dimensions_of :avatar, width: 100..2000, height: 100..2000
-validates_attachment_count_of :documents, maximum: 10
+validates_attached_file_presence_of :avatar
+validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000
+validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/png", "image/jpeg"]
+validates_attached_file_dimensions_of :avatar, width_in_pixels: 100..2000, height_in_pixels: 100..2000
+validates_attached_file_count_of :documents, maximum_number_of_files: 10
 ```
 
-For the dimensions rule, include `Gemma::Plugins::StoreDimensions` in
+For the dimensions rule, include `Gemma::UploaderFeatures::RecordImageDimensions` in
 the avatar uploader. A missing measurement fails the rule that needs it.
 Presence makes the file required. Size, type and dimensions apply to
 each member of a list. Count applies to the list itself. Grant's
@@ -95,7 +95,7 @@ original filename and declared content type. Pass each new document to
 If validation fails, render the form with the model's errors. For an upload
 that is still cached, return its serialized reference in a hidden field.
 On the next submission, parse that field with
-`Gemma::CachedFileReference.parse` and assign the result to the attachment.
+`Gemma::TemporaryFileReference.parse_untrusted_json` and assign the result to the attachment.
 Gemma checks the cache key, location and file, then measures the stored
 bytes again. A cached id grants access to the file. Keep it within the
 authorized form and set a retention period for abandoned cache entries.

@@ -16,7 +16,7 @@ describe "log setup probe" do
       require "gemma"
 
       Log.for("app").info { "after gemma" }
-      Gemma.warn("from gemma")
+      Gemma.log_warning("from gemma")
       print APP_LOG_OUTPUT.to_s
       CRYSTAL
 
