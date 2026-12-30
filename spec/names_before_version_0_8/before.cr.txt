@@ -11,18 +11,18 @@ class BeforeModel < Grant::Base
   column id : Int64, primary: true
   include Gemma::Grant::ModelWithAttachedFiles
   include Gemma::Grant::AttachedFileValidationRules
-  has_one_attached :photo, uploader: Gemma::Uploader # => has_one_attached_file
-  has_many_attached :documents, singular: document # => has_many_attached_files
+  has_one_attached :photo, uploader: Gemma::Uploader # => has_one_attached_file with uploaded_with:
+  has_many_attached :documents, singular: document # => has_many_attached_files with uploaded_with: and name_of_one_file:
   validates_attachment_presence_of :photo # => validates_attached_file_presence_of
-  validates_attachment_size_of :photo, maximum: 100, minimum: 1 # => validates_attached_file_size_of
-  validates_attachment_type_of :photo, accept: ["text/plain"], reject: ["image/*"] # => validates_attached_file_type_of
-  validates_attachment_dimensions_of :photo, width: 3, height: 4 # => validates_attached_file_dimensions_of
-  validates_attachment_count_of :documents, minimum: 1, maximum: 2 # => validates_attached_file_count_of
-  validate_file_size_of :photo, 100 # => validates_attached_file_size_of
-  validate_content_type_of :photo, "text/plain" # => validates_attached_file_type_of
+  validates_attachment_size_of :photo, maximum: 100, minimum: 1 # => validates_attached_file_size_of with maximum_size_in_bytes:, minimum_size_in_bytes:
+  validates_attachment_type_of :photo, accept: ["text/plain"], reject: ["image/*"] # => validates_attached_file_type_of with list_of_accepted_mime_types:, list_of_rejected_mime_types:
+  validates_attachment_dimensions_of :photo, width: 3, height: 4 # => validates_attached_file_dimensions_of with width_in_pixels:, height_in_pixels:
+  validates_attachment_count_of :documents, minimum: 1, maximum: 2 # => validates_attached_file_count_of with maximum_number_of_files:, minimum_number_of_files:
+  validate_file_size_of :photo, 100 # => validates_attached_file_size_of with maximum_size_in_bytes:, minimum_size_in_bytes:
+  validate_content_type_of :photo, "text/plain" # => validates_attached_file_type_of with list_of_accepted_mime_types:, list_of_rejected_mime_types:
   validate_presence_of :photo # => validates_attached_file_presence_of
-  validate_dimensions_of :photo, 3, 4 # => validates_attached_file_dimensions_of
-  validate_collection_size_of :documents, 2 # => validates_attached_file_count_of
+  validate_dimensions_of :photo, 3, 4 # => validates_attached_file_dimensions_of with width_in_pixels:, height_in_pixels:
+  validate_collection_size_of :documents, 2 # => validates_attached_file_count_of with maximum_number_of_files:, minimum_number_of_files:
 end
 
 def contents
@@ -30,9 +30,9 @@ def contents
 end
 
 memory = Gemma::Storage::Memory.new
-Gemma.settings.storages = {"cache" => memory} of String => Gemma::Storage::Base # => temporary_storage
+Gemma.settings.storages = {"cache" => memory} of String => Gemma::Storage::Base # => temporary_storage, permanent_storage and register_additional_storage_named
 raise "settings writer" unless Gemma.settings.temporary_storage == memory
-settings = Gemma.settings.storages # => temporary_storage
+settings = Gemma.settings.storages # => temporary_storage, permanent_storage or register_additional_storage_named
 settings["cache"] = memory
 settings["store"] = Gemma::Storage::Memory.new
 settings["archive"] = memory
@@ -42,7 +42,7 @@ Gemma::SETTINGS # => SHARED_SETTINGS
 Gemma::SNIFF_BYTES # => NUMBER_OF_BYTES_READ_TO_DETECT_THE_FILE_TYPE
 Gemma.cache(contents) # => upload_to_temporary_storage
 Gemma.store(contents) # => upload_to_permanent_storage
-file = Gemma.upload(contents, "cache", filename: "a.txt", metadata: {"key" => "value"}) # => upload_to_storage_named
+file = Gemma.upload(contents, "cache", filename: "a.txt", metadata: {"key" => "value"}) # => upload_to_storage_named(storage_name, file_contents)
 raise "bytes" unless Gemma.uploaded_file(file.to_json) == file # => load_stored_file_from_trusted_json
 Gemma.with_file(file) { |copy| raise "copy" unless copy.gets_to_end == "abc" } # => with_temporary_copy_of
 Gemma.warn("testing") # => log_warning
@@ -66,12 +66,12 @@ Gemma::Grant::AttachedFileValidationRules.files(file) # => list_of_files_held_by
 Gemma::Grant::AttachedFileValidationRules.patterns("text/plain") # => list_of_mime_type_patterns_from
 Gemma::Grant::AttachedFileValidationRules.type_matches?("text/plain", "text/*") # => does_mime_type_match_pattern?
 
-Gemma::Uploader.upload(contents, "cache") # => upload_to_storage_named
+Gemma::Uploader.upload(contents, "cache") # => upload_to_storage_named(storage_name, file_contents)
 uploader = Gemma::Uploader.new(storage_key: "cache") # => storage_name:
-uploader.upload(contents, location: "abc", max_size: 3_i64, declared_content_type: "text/plain") # => upload_file
-uploader.upload(file) # => upload_file
+uploader.upload(contents, location: "abc", max_size: 3_i64, declared_content_type: "text/plain") # => upload_file(file_contents, storage_location:, original_filename:, content_type_declared_by_client:, custom_metadata:, maximum_file_size_in_bytes:)
+uploader.upload(file) # => upload_file(file_contents, storage_location:, original_filename:, content_type_declared_by_client:, custom_metadata:, maximum_file_size_in_bytes:)
 record FormPart, file : IO, filename : String, headers : HTTP::Headers
-uploader.upload(FormPart.new(contents, "t.txt", HTTP::Headers.new)) # => upload_file
+uploader.upload(FormPart.new(contents, "t.txt", HTTP::Headers.new)) # => upload_file(file_contents, storage_location:, original_filename:, content_type_declared_by_client:, custom_metadata:, maximum_file_size_in_bytes:)
 uploader.storage # => storage_written_to
 uploader.storage_key # => storage_name
 uploader.max_size # => maximum_file_size_in_bytes
@@ -101,7 +101,7 @@ file.stream(IO::Memory.new) # => copy_contents_to
 file.replace(contents) # => replace_contents_with
 file.exists? # => exists_in_storage?
 file.storage # => storage_holding_this_file
-file.uploader # => Uploader.new
+file.uploader # => Gemma::Uploader.new(storage_name)
 
 metadata = Gemma::FileMetadata.new(filename: "name", width: 1, height: 2, size: 3_i64, extra: {"k" => "v"}) # => original_filename:
 Gemma::FileMetadata.new(size: 1_i64) # => size_in_bytes:
@@ -126,14 +126,14 @@ Gemma::FileAttachment.new(cache_key: "cache") # => temporary_storage_name:
 Gemma::FileAttachment.new(store_key: "store") # => permanent_storage_name:
 Gemma::FileAttachment.from_data(file) # => FileAttachment.new
 Gemma::FileAttachment.from_column(file.to_json) # => load_from_database_column
-attachment.load_column(file.to_json) # => load_from_database_column
+attachment.load_column(file.to_json) # => FileAttachment.load_from_database_column
 attachment.load_data(file) # => FileAttachment.new
 attachment.set(file) # => FileAttachment.new
 attachment.assign(contents) # => attach_new_upload
-attachment.attach_cached(file.to_json) # => attach_temporary_file_from_reference
-attachment.attach_cached(reference: Gemma::TemporaryFileReference.parse_untrusted_json(file.to_json)) # => attach_temporary_file_from_reference
-attachment.attach_cached(part: FormPart.new(contents, "one", HTTP::Headers.new)) # => attach_new_upload
-attachment.attach(part: FormPart.new(contents, "one", HTTP::Headers.new)) # => attach_new_upload
+attachment.attach_cached(file.to_json) # => attach_new_upload or attach_temporary_file_from_reference
+attachment.attach_cached(reference: Gemma::TemporaryFileReference.parse_untrusted_json(file.to_json)) # => attach_temporary_file_from_reference(reference:)
+attachment.attach_cached(part: FormPart.new(contents, "one", HTTP::Headers.new)) # => attach_new_upload(file_contents:)
+attachment.attach(part: FormPart.new(contents, "one", HTTP::Headers.new)) # => attach_new_upload(file_contents:) then move_attached_file_to_permanent_storage
 attachment.file # => attached_file
 attachment.get # => attached_file
 attachment.data # => attached_file
@@ -151,12 +151,12 @@ attachment.url # => url_of_attached_file
 attachment.column_data # => json_for_database_column
 attachment.destroy_previous # => store_permanently_and_delete_replaced_file
 attachment.promote_and_cleanup # => store_permanently_and_delete_replaced_file
-attachment.attach(contents) # => attach_new_upload
+attachment.attach(contents) # => attach_new_upload then move_attached_file_to_permanent_storage
 attachment.destroy_attached # => delete_attached_file_from_storage
 attachment.destroy # => delete_attached_file_from_storage
 attachment.upload(contents) # => upload_to_storage_named
 attachment.context # => upload_context
-attachment.uploader_class # => uploader_for_attached_files
+attachment.uploader_class # => self.class.uploader_for_attached_files
 Gemma::FileAttachment.uploader_class # => uploader_for_attached_files
 attachment.cache_key # => temporary_storage_name:
 attachment.store_key # => permanent_storage_name:
@@ -186,15 +186,15 @@ disk.permissions # => file_permissions
 disk.path("file") # => absolute_path_of_file_at
 disk.expanded_directory # => absolute_storage_directory
 Gemma::Storage::FileSystem::DEFAULT_PERMISSIONS # => DEFAULT_FILE_PERMISSIONS
-client = Gemma::Storage::S3::Client.new(region: "r", aws_access_key: "a", aws_secret_key: "s") # => region_name:
-Gemma::Storage::S3::Client.new("r", aws_access_key: "a", aws_secret_key: "s") # => access_key_id:
-Gemma::Storage::S3::Client.new("r", "a", aws_secret_key: "s") # => secret_access_key:
-Gemma::Storage::S3::Client.new("r", "a", "s", endpoint: nil) # => endpoint_url:
+client = Gemma::Storage::S3::Client.new(region: "r", aws_access_key: "a", aws_secret_key: "s") # => region_name:, access_key_id:, secret_access_key:, endpoint_url:
+Gemma::Storage::S3::Client.new("r", aws_access_key: "a", aws_secret_key: "s") # => region_name:, access_key_id:, secret_access_key:, endpoint_url:
+Gemma::Storage::S3::Client.new("r", "a", aws_secret_key: "s") # => region_name:, access_key_id:, secret_access_key:, endpoint_url:
+Gemma::Storage::S3::Client.new("r", "a", "s", endpoint: nil) # => region_name:, access_key_id:, secret_access_key:, endpoint_url:
 client.region # => region_name
 client.aws_access_key # => access_key_id
 client.endpoint # => endpoint_url
 client.sign_request("GET", "test", "key", HTTP::Headers.new, nil) # => build_signed_request
-bucket = Gemma::Storage::S3.new(bucket: "b", client: client) # => bucket_name:
+bucket = Gemma::Storage::S3.new(bucket: "b", client: client) # => bucket_name:, key_prefix:, headers_sent_with_each_upload:, are_files_public:
 Gemma::Storage::S3.new("b", client, prefix: "docs") # => key_prefix:
 Gemma::Storage::S3.new("b", client, public: true) # => are_files_public:
 Gemma::Storage::S3.new("b", client, upload_options: {"key" => "value"}) # => headers_sent_with_each_upload:
@@ -214,10 +214,10 @@ Readers.mime_type_tool # => tool_used_to_detect_mime_type
 Readers.dimensions_tool # => tool_used_to_read_dimensions
 Readers.determine_mime_type(contents) # => detect_mime_type_of
 Readers.extract_dimensions(File.open("spec/support/300x300.png")) # => read_dimensions_in_pixels_of
-reader = Readers.mime_type_analyzer # => DetectMimeType
-reader.call("abc".to_slice, metadata) # => DetectMimeType
-dimensions = Readers.dimensions_analyzer # => ReadImageDimensions
-dimensions.call("abc".to_slice) # => ReadImageDimensions
+reader = Readers.mime_type_analyzer # => DetectMimeType.new(...).perform
+reader.call("abc".to_slice, metadata) # => DetectMimeType.new(...).perform
+dimensions = Readers.dimensions_analyzer # => ReadImageDimensions.new(...).perform
+dimensions.call("abc".to_slice) # => ReadImageDimensions.new(...).perform
 Gemma::FileTypeDetection::ACTIVE_CONTENT_TYPES # => LIST_OF_MIME_TYPES_A_BROWSER_WOULD_RUN
 Gemma::ContentDisposition.inline("a") # => header_to_show_in_browser
 Gemma::ContentDisposition.attachment("a") # => header_to_download
@@ -273,12 +273,12 @@ Gemma::UploaderFeatures::RecordImageDimensions::DimensionsAnalyzer.name # => Rea
 Gemma::UploaderFeatures::RecordImageDimensions::IdentifyAnalyzer.name # => ReadImageDimensionsWithIdentifyCommand
 
 # Named overloads
-uploader.upload(source: Gemma.upload_to_temporary_storage(contents)) # => upload_file
-uploader.upload(part: FormPart.new(contents, "a", HTTP::Headers.new)) # => upload_file
-Gemma.with_file(uploaded_file: Gemma.upload_to_temporary_storage(contents)) { |copy| copy.size } # => with_temporary_copy_of
+uploader.upload(source: Gemma.upload_to_temporary_storage(contents)) # => upload_file(file_contents:, storage_location:, maximum_file_size_in_bytes:)
+uploader.upload(part: FormPart.new(contents, "a", HTTP::Headers.new)) # => upload_file(file_contents:, storage_location:, custom_metadata:, maximum_file_size_in_bytes:)
+Gemma.with_file(uploaded_file: Gemma.upload_to_temporary_storage(contents)) { |copy| copy.size } # => with_temporary_copy_of(file_contents:)
 Gemma::FileAttachment.from_column(data: nil, cache_key: "cache", store_key: "store") # => load_from_database_column
 Gemma::FileAttachment.from_data(data: file) # => FileAttachment.new
-attachment.load_column(data: nil) # => load_from_database_column
+attachment.load_column(data: nil) # => FileAttachment.load_from_database_column
 attachment.load_data(data: file) # => FileAttachment.new
 Gemma::FileAttachment.new(file, cache_key: "cache") # => temporary_storage_name:
 Gemma::FileAttachment.new(file, store_key: "store") # => permanent_storage_name:
@@ -346,24 +346,88 @@ raise "reader selection" unless PreviousReader.selected_mime_type_tool.filename_
 
 # Signed arguments retain their range checks throughout the transition.
 begin
-  Gemma::FileMetadata.new(size_in_bytes: -1_i64) # => UInt64
+  Gemma::FileMetadata.new(size_in_bytes: -1_i64) # => UInt64 for size_in_bytes and UInt32 for pixel dimensions
   raise "accepted a negative size"
 rescue error : ArgumentError
   raise error unless error.message == "size_in_bytes must be nonnegative"
 end
 begin
-  Gemma::FileMetadata.new(width_in_pixels: -1_i32) # => UInt32
+  Gemma::FileMetadata.new(width_in_pixels: -1_i32) # => UInt64 for size_in_bytes and UInt32 for pixel dimensions
   raise "accepted a negative width"
 rescue error : ArgumentError
   raise error unless error.message == "width_in_pixels must be nonnegative"
 end
 begin
-  Gemma::FileMetadata.new(height_in_pixels: -1_i32) # => UInt32
+  Gemma::FileMetadata.new(height_in_pixels: -1_i32) # => UInt64 for size_in_bytes and UInt32 for pixel dimensions
   raise "accepted a negative height"
 rescue error : ArgumentError
   raise error unless error.message == "height_in_pixels must be nonnegative"
 end
-signed = Gemma::FileMetadata.new(size_in_bytes: 0_i64, width_in_pixels: Int32::MAX, height_in_pixels: 0_i32) # => UInt64
+signed = Gemma::FileMetadata.new(size_in_bytes: 0_i64, width_in_pixels: Int32::MAX, height_in_pixels: 0_i32) # => UInt64 for size_in_bytes and UInt32 for pixel dimensions
 raise "signed limits" unless signed.size_in_bytes == 0_u64 && signed.dimensions_in_pixels == {Int32::MAX.to_u32, 0_u32}
-mixed = Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: 1_i32, height_in_pixels: 2_u32) # => UInt32
+mixed = Gemma::FileMetadata.new(size_in_bytes: UInt64::MAX, width_in_pixels: 1_i32, height_in_pixels: 2_u32) # => UInt64 for size_in_bytes and UInt32 for pixel dimensions
 raise "mixed limits" unless mixed.size_in_bytes == UInt64::MAX && mixed.dimensions_in_pixels == {1_u32, 2_u32}
+
+class AttachFilesToPacket < Grant::Base
+  connection sqlite
+  table packets
+  column id : Int64, primary: true
+  include Gemma::Grant::ModelWithAttachedFiles
+  has_many_attached :list_of_documents # => has_many_attached_files with uploaded_with: and name_of_one_file:
+  has_many_attached :collection_of_photos # => has_many_attached_files with uploaded_with: and name_of_one_file:
+  has_many_attached :array_of_x # => has_many_attached_files with uploaded_with: and name_of_one_file:
+end
+
+packet = AttachFilesToPacket.new
+
+packet.list_of_documents = [contents]
+packet.add_list_of_document(contents) # => add_document(file:)
+packet.add_list_of_document(value: contents) # => add_document(file:)
+raise "list_of_documents additions" unless packet.list_of_documents.size == 3
+raise "list_of_documents changes" unless packet.list_of_documents_changed? # => have_documents_changed?
+packet.remove_list_of_document(packet.list_of_documents.first) # => remove_document
+raise "list_of_documents removal" unless packet.list_of_documents.size == 2
+packet.clear_list_of_documents # => remove_all_documents
+raise "list_of_documents clear" unless packet.list_of_documents.empty?
+
+packet.collection_of_photos = [contents]
+packet.add_collection_of_photo(contents) # => add_photo(file:)
+packet.add_collection_of_photo(value: contents) # => add_photo(file:)
+raise "collection_of_photos additions" unless packet.collection_of_photos.size == 3
+raise "collection_of_photos changes" unless packet.collection_of_photos_changed? # => have_photos_changed?
+packet.remove_collection_of_photo(packet.collection_of_photos.first) # => remove_photo
+raise "collection_of_photos removal" unless packet.collection_of_photos.size == 2
+packet.clear_collection_of_photos # => remove_all_photos
+raise "collection_of_photos clear" unless packet.collection_of_photos.empty?
+
+packet.array_of_x = [contents]
+packet.add_array_of_x(contents) # => add_x(file:)
+packet.add_array_of_x(value: contents) # => add_x(file:)
+raise "array_of_x additions" unless packet.array_of_x.size == 3
+raise "array_of_x changes" unless packet.array_of_x_changed? # => have_x_changed?
+packet.remove_array_of_x(packet.array_of_x.first) # => remove_x
+raise "array_of_x removal" unless packet.array_of_x.size == 2
+packet.clear_array_of_x # => remove_all_x
+raise "array_of_x clear" unless packet.array_of_x.empty?
+
+image = File.read("spec/support/300x300.png").to_slice
+analyzer = Gemma::UploaderFeatures::RecordImageDimensions::ReadImageDimensionsWithIdentifyCommand.new(image)
+raise "identify dimensions" unless analyzer.dimensions == {300_u32, 300_u32} # => perform
+
+# With named arguments Crystal also matches the overload that takes two
+# positional arguments. Give the other two definitions distinct names here
+# so their original signatures, warnings and bodies each run in isolation.
+class Gemma::Storage::S3::Client
+  {% for constructor in @type.class.methods %}
+    {% if constructor.name == "new" && constructor.annotation(Deprecated) && [0, 1].includes?(constructor.splat_index) %}
+      {% region_style = constructor.splat_index == 0 ? "named" : "positional" %}
+      {{ constructor.annotation(Deprecated) }}
+      {{ constructor.stringify.gsub(/def (self\.)?new\(/, "def self.build_with_#{region_style.id}_region(").id }}
+    {% end %}
+  {% end %}
+end
+
+named = Gemma::Storage::S3::Client.build_with_named_region(region: "west", aws_access_key: "a", aws_secret_key: "s") # => region_name:, access_key_id:, secret_access_key:, endpoint_url:
+positional = Gemma::Storage::S3::Client.build_with_positional_region("east", aws_access_key: "b", aws_secret_key: "s") # => region_name:, access_key_id:, secret_access_key:, endpoint_url:
+raise "named region" unless named.region_name == "west" && named.access_key_id == "a"
+raise "positional region" unless positional.region_name == "east" && positional.access_key_id == "b"

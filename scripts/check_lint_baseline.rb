@@ -2,6 +2,7 @@
 
 require "json"
 require "open3"
+require_relative "ci_checks"
 
 module CheckLintBaseline
   class Stop < StandardError; end
@@ -86,9 +87,10 @@ module CheckLintBaseline
 
   def self.perform(write, base)
     prior = nil
-    unless [nil, "", "0" * 40, RELEASE_BASE].include?(base)
-      raise Stop, "Invalid lint base" unless base.match?(/\A[0-9a-f]{40}\z/)
+    raise Stop, "Invalid lint base" unless base.to_s.empty? || SelectCiChecks::COMMIT.match?(base)
 
+    # After a force push only the fixed release comparison may be available.
+    if base != RELEASE_BASE && SelectCiChecks.commit_available?(base)
       prior, status = Open3.capture2("git", "show", "#{base}:#{LIST}")
       raise Stop, "Cannot read the lint baseline at #{base}" unless status.success?
 

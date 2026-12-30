@@ -39,7 +39,16 @@ class CheckLibraryReleaseTest < Minitest::Test
       candidate = lock.merge(library => entry)
       release.compare_lock(lock, candidate)
       error = assert_raises(RuntimeError) { release.compare_lock(lock, candidate.merge("webmock" => {})) }
-      assert_equal "Another dependency changed", error.message
+      assert_equal "Only #{library} may change. Review these pins separately: webmock", error.message
+      # The flat lock cannot tell which parent required a shared dependency to move.
+      bumped = lock.fetch("mica").merge("version" => "0.10.7", "checksum" => "sha256-v2:#{'e' * 64}")
+      error = assert_raises(RuntimeError) { release.compare_lock(lock, candidate.merge("mica" => bumped)) }
+      assert_equal "Only #{library} may change. Review these pins separately: mica", error.message
+      extra = candidate.merge("extra" => bumped).reject { |key, _| key == "beryl" }
+      error = assert_raises(RuntimeError) { release.compare_lock(lock, extra) }
+      assert_equal "Only #{library} may change. Review these pins separately: beryl, extra", error.message
+      error = assert_raises(RuntimeError) { release.compare_lock(lock, candidate.merge("extra" => nil)) }
+      assert_equal "Only #{library} may change. Review these pins separately: extra", error.message
       entry["checksum"] = nil
       error = assert_raises(RuntimeError) { release.compare_lock(lock, candidate) }
       assert_equal "Wrong release in lock", error.message

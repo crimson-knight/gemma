@@ -67,3 +67,45 @@ raise "unsigned" unless unsigned.size_in_bytes == UInt64::MAX && unsigned.dimens
 empty = Gemma::FileMetadata.new(size_in_bytes: nil, width_in_pixels: nil, height_in_pixels: nil)
 raise "nil" if empty.size_in_bytes || empty.width_in_pixels || empty.height_in_pixels
 Gemma::FileMetadata.new(width_in_pixels: nil, height_in_pixels: 0_u32)
+
+class AttachFilesToPacket < Grant::Base
+  connection sqlite
+  table packets
+  column id : Int64, primary: true
+  include Gemma::Grant::ModelWithAttachedFiles
+  has_many_attached_files :list_of_documents
+  has_many_attached_files :collection_of_photos
+  has_many_attached_files :array_of_x
+end
+
+packet = AttachFilesToPacket.new
+
+packet.list_of_documents = [IO::Memory.new("abc")]
+packet.add_document(IO::Memory.new("abc"))
+packet.add_document(file: IO::Memory.new("abc"))
+raise "list_of_documents additions" unless packet.list_of_documents.size == 3
+raise "list_of_documents changes" unless packet.have_documents_changed?
+packet.remove_document(packet.list_of_documents.first)
+raise "list_of_documents removal" unless packet.list_of_documents.size == 2
+packet.remove_all_documents
+raise "list_of_documents clear" unless packet.list_of_documents.empty?
+
+packet.collection_of_photos = [IO::Memory.new("abc")]
+packet.add_photo(IO::Memory.new("abc"))
+packet.add_photo(file: IO::Memory.new("abc"))
+raise "collection_of_photos additions" unless packet.collection_of_photos.size == 3
+raise "collection_of_photos changes" unless packet.have_photos_changed?
+packet.remove_photo(packet.collection_of_photos.first)
+raise "collection_of_photos removal" unless packet.collection_of_photos.size == 2
+packet.remove_all_photos
+raise "collection_of_photos clear" unless packet.collection_of_photos.empty?
+
+packet.array_of_x = [IO::Memory.new("abc")]
+packet.add_x(IO::Memory.new("abc"))
+packet.add_x(file: IO::Memory.new("abc"))
+raise "array_of_x additions" unless packet.array_of_x.size == 3
+raise "array_of_x changes" unless packet.have_x_changed?
+packet.remove_x(packet.array_of_x.first)
+raise "array_of_x removal" unless packet.array_of_x.size == 2
+packet.remove_all_x
+raise "array_of_x clear" unless packet.array_of_x.empty?

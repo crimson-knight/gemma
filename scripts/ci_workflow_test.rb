@@ -96,6 +96,9 @@ class CiWorkflowTest < Minitest::Test
         end
         details.fetch("steps").each do |step|
           assert_match(/@[a-f0-9]{40}\z/, step["uses"]) if step["uses"]
+          if step["uses"].to_s.start_with?("actions/checkout@")
+            assert_equal false, step.dig("with", "persist-credentials"), "#{path} #{job}"
+          end
         end
       end
     end

@@ -18,11 +18,13 @@ module SelectCiChecks
     !paths.empty? && paths.all? { |path| path.match?(%r{\A(?:(?:docs|guides)/(?:[^/]+/)*)?[^/]+\.md\z}) }
   end
 
+  def self.commit_available?(candidate)
+    COMMIT.match?(candidate.to_s) && candidate != "0" * 40 &&
+      system("git", "cat-file", "-e", "#{candidate}^{commit}", err: File::NULL)
+  end
+
   def self.lint_base(candidate)
-    if COMMIT.match?(candidate.to_s) && candidate != "0" * 40 &&
-       system("git", "cat-file", "-e", "#{candidate}^{commit}", err: File::NULL)
-      return candidate
-    end
+    return candidate if commit_available?(candidate)
 
     root, status = Open3.capture2("git", "rev-list", "--first-parent", "--max-parents=0", "HEAD")
     raise "Cannot determine the first commit" unless status.success? && COMMIT.match?(root.strip)

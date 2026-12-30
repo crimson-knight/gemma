@@ -13,7 +13,7 @@ private def check_previous_caller(output : String) : Nil
       expected_by_line[index + 1] = replacement.strip
     end
   end
-  expected_by_line.size.should eq(242)
+  expected_by_line.size.should eq(263)
   location = 0
   output.each_line do |line|
     if match = line.match(/before\.cr\.txt:(\d+):\d+/)
@@ -21,9 +21,7 @@ private def check_previous_caller(output : String) : Nil
     elsif line.starts_with?("Warning:")
       target = expected_by_line.delete(location) || fail("Unexpected warning at #{location}: #{line}")
       line.should contain("Warning: Deprecated")
-      line.should contain("Use `")
-      line.should contain(target)
-      line.should contain("` instead")
+      line.should contain(". Use `#{target}` instead")
     end
   end
   expected_by_line.should be_empty

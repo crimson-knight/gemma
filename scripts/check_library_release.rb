@@ -51,8 +51,15 @@ class CheckLibraryRelease
   end
 
   def compare_lock(previous, current)
-    others = ->(lock) { lock.reject { |key, _| key == @library } }
-    raise "Another dependency changed" unless others.call(previous) == others.call(current)
+    # A flat lock cannot prove which parent required a shared dependency to move.
+    # Keep the release experiment to one pin and identify every other change.
+    list_of_other_pins = (previous.keys | current.keys) - [@library]
+    list_of_changes = list_of_other_pins.reject do |key|
+      previous.key?(key) && current.key?(key) && previous[key] == current[key]
+    end
+    unless list_of_changes.empty?
+      raise "Only #{@library} may change. Review these pins separately: #{list_of_changes.sort.join(', ')}"
+    end
 
     entry = current.fetch(@library)
     raise "Wrong release in lock" unless entry["version"] == "#{@version}+git.commit.#{@commit}" &&

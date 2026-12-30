@@ -31,6 +31,33 @@ class CheckLintBaselineTest < Minitest::Test
     assert_equal message, error.message
   end
 
+  def test_unreachable_push_still_checks_the_release_baseline
+    listed = CheckLintBaseline.read_baseline(File.read(CheckLintBaseline::LIST))
+    calls = []
+    CheckLintBaseline.stub(:run_linter, ->(base) { calls << base; listed }) do
+      capture_io { CheckLintBaseline.perform(false, "f" * 40) }
+      assert_equal [CheckLintBaseline::RELEASE_BASE], calls
+      refusal("Invalid lint base") { CheckLintBaseline.perform(false, "f" * 39) }
+      refusal("Invalid lint base") { CheckLintBaseline.perform(false, "f" * 41) }
+    end
+    CheckLintBaseline.stub(:run_linter, counts(FINDING)) do
+      refusal("New finding (+1): #{KEY}") { CheckLintBaseline.perform(false, "f" * 40) }
+    end
+  end
+
+  def test_reachable_push_requires_both_checks
+    base = `git rev-parse HEAD`.strip
+    listed = CheckLintBaseline.read_baseline(File.read(CheckLintBaseline::LIST))
+    calls = []
+    CheckLintBaseline.stub(:run_linter, ->(revision) { calls << revision; revision == base ? {} : listed }) do
+      capture_io { CheckLintBaseline.perform(false, base) }
+      assert_equal [base, CheckLintBaseline::RELEASE_BASE], calls
+    end
+    CheckLintBaseline.stub(:run_linter, counts(FINDING)) do
+      refusal("Changed code needs proof:\n#{KEY}") { CheckLintBaseline.perform(false, base) }
+    end
+  end
+
   def test_equal_after_moving_lines
     with_list do |path|
       CheckLintBaseline.check_baseline(path, counts(FINDING.merge("line" => 77, "column" => 1)), false)

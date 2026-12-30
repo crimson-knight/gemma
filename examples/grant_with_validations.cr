@@ -25,7 +25,7 @@ class Profile < Grant::Base
   validates_attached_file_presence_of :avatar
   validates_attached_file_type_of :avatar, list_of_accepted_mime_types: ["image/png", "image/jpeg"]
   validates_attached_file_size_of :avatar, maximum_size_in_bytes: 5_000_000_u64
-  validates_attached_file_count_of :documents, maximum_number_of_files: 2
+  validates_attached_file_count_of :documents, maximum_number_of_files: 2_u8
 end
 
 # Inserts a private ancillary chunk before IEND so the PNG stays valid at

@@ -1,4 +1,5 @@
 {
+  "spec/gemma/analysis_command_spec.cr": 30.785079,
   "spec/gemma/attacher_walk_spec.cr": 6.0e-06,
   "spec/gemma/content_disposition_spec.cr": 0.000306,
   "spec/gemma/custom_metadata_spec.cr": 0.002058,
@@ -9,6 +10,7 @@
   "spec/gemma/file_type_detection/read_dimensions_from_image_header_spec.cr": 0.001515,
   "spec/gemma/filename_spec.cr": 0.000373,
   "spec/gemma/files_follow_record_spec.cr": 0.006841,
+  "spec/gemma/inherited_hooks_spec.cr": 0.000699,
   "spec/gemma/settings_spec.cr": 9.2e-05,
   "spec/gemma/storage/file_system_spec.cr": 0.024399,
   "spec/gemma/storage/memory_spec.cr": 1.4e-05,

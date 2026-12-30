@@ -4,6 +4,13 @@ require "minitest/autorun"
 require_relative "ci_spec_parts"
 
 class CiSpecPartsTest < Minitest::Test
+  def test_long_running_analysis_and_inherited_hooks_have_measured_times
+    seconds = JSON.parse(File.read(CiSpecParts::TIMES))
+    %w[analysis_command inherited_hooks].each do |group|
+      assert_operator seconds.fetch("spec/gemma/#{group}_spec.cr", 0), :>, 0
+    end
+  end
+
   def test_every_spec_once_including_a_new_file
     files = Dir["spec/**/*_spec.cr"].sort
     assert_equal files, CiSpecParts.spec_files.sort
