@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.2 (unreleased)
+## 0.8.2
 
 - Beryl signs S3 requests by default, in place of OpenSSL. The signatures stay
   the same, byte for byte. With crystal-alpha, an app that requires only Gemma
@@ -9,10 +9,9 @@
 - The supported `-Duse_openssl` build option signs with OpenSSL's HMAC. It is
   the flag Amber uses for HTTPS and SMTP.
 - Beryl 0.2.14 is Gemma's first runtime dependency. Run your shard installer
-  after the update to add it to your lock file. The oldest versions that install
-  with this release are Amber 2.0.0-beta.26.1 and Grant 0.32.6. Amber
-  2.0.0-beta.26 and older and Grant 0.32.5 and older pin Beryl 0.2.10, so the
-  installer stops there.
+  after the update to add it to your lock file. In an app with Amber or Grant,
+  use Amber 2.0.0-beta.26.1 and Grant 0.32.6. Amber 2.0.0-beta.18 to beta.26 and
+  Grant 0.31.0 to 0.32.5 pin an older Beryl, so the installer stops there.
 - Gemma no longer requires `openssl/hmac` or `digest/sha256` for your app. If
   your own code uses `OpenSSL::HMAC` or `Digest::SHA256`, require the file there.
   With crystal-alpha, all of OpenSSL leaves the build of an app that had it only

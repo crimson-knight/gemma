@@ -124,8 +124,6 @@ describe Gemma::Storage::S3::SignatureVersion4 do
     end
   end
 
-  # `SignatureVersion4` has no option for a session token yet. It signs one
-  # that the caller passes as an ordinary header or query field.
   describe "a time from another time zone" do
     it "signs get-vanilla for the UTC day, although the local day is already the next" do
       local_time = TEST_SUITE_TIME.in(Time::Location.fixed(13 * 3600))
@@ -137,6 +135,8 @@ describe Gemma::Storage::S3::SignatureVersion4 do
     end
   end
 
+  # `SignatureVersion4` has no option for a session token yet. It signs one
+  # that the caller passes as an ordinary header or query field.
   describe "Amazon's session token examples" do
     it "signs post-sts-header-before (the token is a signed header)" do
       # secret-scan-gate:allow (AWS published example token)
