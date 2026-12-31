@@ -79,6 +79,18 @@ describe Gemma::Storage::S3::Client do
       signature.canonical_request.should end_with(Digest::SHA256.hexdigest("x"))
       signature.hex_signature.should eq(expected_signature(signature.canonical_request, "secret", "us-east-2", CLIENT_SPEC_SIGNED_AT))
     end
+
+    it "sends the hash of the bytes it uploads" do
+      sent_hash = nil
+      WebMock.stub(:put, "https://examplebucket.s3.us-east-2.amazonaws.com/a.txt").to_return do |request|
+        sent_hash = request.headers["X-Amz-Content-Sha256"]
+        HTTP::Client::Response.new(200)
+      end
+
+      Gemma::Storage::S3::Client.new("us-east-2", "key", "secret").put_object("examplebucket", "a.txt", "hello".to_slice)
+
+      sent_hash.should eq(Digest::SHA256.hexdigest("hello"))
+    end
   end
 
   describe "#presigned_url" do
