@@ -8,7 +8,7 @@ SQLite engine included in Grant 0.32.6.
 dependencies:
   gemma:
     github: crimson-knight/gemma
-    commit: <verified full commit for Gemma 0.8.1>
+    commit: <verified full commit for Gemma 0.8.2>
   grant:
     github: crimson-knight/grant
     commit: 2d187a4f2e6a9daa7664a34aa90c6786dc3f46b2 # v0.32.6

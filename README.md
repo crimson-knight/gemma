@@ -17,7 +17,7 @@ This is a fork from [JetRockets](https://github.com/jetrockets/shrine.cr)
    dependencies:
      gemma:
        github: crimson-knight/gemma
-       commit: <verified full commit for Gemma 0.8.1>
+       commit: <verified full commit for Gemma 0.8.2>
    ```
 
 2. Run `minecart install`, review and commit `shard.lock`, then use
@@ -117,7 +117,7 @@ for one call.
 
 ### S3 storage
 
-Gemma 0.8.1 does not support temporary AWS session tokens or a choice of
+Gemma 0.8.2 does not support temporary AWS session tokens or a choice of
 minimum TLS version. HTTPS uses the system defaults without requiring TLS 1.3.
 Choose an HTTPS endpoint for production. An `http://` endpoint sends requests
 in cleartext without a separate opt-in.
