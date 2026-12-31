@@ -1,6 +1,9 @@
 require "beryl/crypto"
 require "http/headers"
 
+# Both flags together stop the build. crystal-alpha shows the message below. On
+# stock Crystal the standard library stops first, with its own message, as it
+# does for `-Dwithout_openssl` alone.
 {% if flag?(:use_openssl) %}
   {% if flag?(:without_openssl) %}
     {% raise "-Duse_openssl and -Dwithout_openssl contradict each other. Drop -Duse_openssl to sign S3 requests with Beryl, which needs no OpenSSL." %}

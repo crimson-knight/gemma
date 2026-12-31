@@ -9,9 +9,15 @@
 - The supported `-Duse_openssl` build option signs with OpenSSL's HMAC. It is
   the flag Amber uses for HTTPS and SMTP.
 - Beryl 0.2.14 is Gemma's first runtime dependency. Run your shard installer
-  after the update to add it to your lock file.
+  after the update to add it to your lock file. The oldest versions that install
+  with this release are Amber 2.0.0-beta.26.1 and Grant 0.32.6. Amber
+  2.0.0-beta.26 and older and Grant 0.32.5 and older pin Beryl 0.2.10, so the
+  installer stops there.
 - Gemma no longer requires `openssl/hmac` or `digest/sha256` for your app. If
   your own code uses `OpenSSL::HMAC` or `Digest::SHA256`, require the file there.
+  With crystal-alpha, all of OpenSSL leaves the build of an app that had it only
+  through Gemma. If your code uses another part of it, for example
+  `OpenSSL::Cipher` or `OpenSSL::SSL::Context::Client`, add `require "openssl"`.
 
 ## 0.8.1
 

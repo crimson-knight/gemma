@@ -21,7 +21,9 @@ This is a fork from [JetRockets](https://github.com/jetrockets/shrine.cr)
    ```
 
 2. Run `minecart install`, review and commit `shard.lock`, then use
-   `minecart install --frozen` in CI. Gemma has zero runtime dependencies.
+   `minecart install --frozen` in CI. Gemma has one runtime dependency:
+   Beryl, pinned to an exact version. In an app with Amber or Grant, use
+   Amber 2.0.0-beta.26.1 and Grant 0.32.6 or later, which pin the same Beryl.
 
 This release requires Crystal 1.22.3 or later in the 1.x series
 (`>= 1.22.3, < 2.0.0`). Earlier releases accepted Crystal 1.21.0 and later
@@ -135,6 +137,10 @@ crystal-alpha build src/my_app.cr -Duse_openssl
 ```
 
 Amber reads the same flag, so it also switches Amber's HTTPS listener and SMTP.
+Together with `-Dwithout_openssl` the build stops. crystal-alpha then says to
+drop `-Duse_openssl`. Stock Crystal stops with the standard library's message,
+"The `without_openssl` flag is preventing you to use the LibSSL module", and
+does so for `-Dwithout_openssl` alone as well.
 With crystal-alpha, the default build of an app that requires only Gemma names
 no part of OpenSSL. On stock Crystal, the standard library's `HTTP::Client` and
 `IO::Digest` still require it.

@@ -3,6 +3,41 @@ require "../../../spec_helper"
 require "openssl/digest"
 require "openssl/hmac"
 
+# Both libraries give the same bytes, so a signature cannot tell which of them
+# made it. These counters can.
+private module CallsToEachLibrary
+  class_property openssl_hmac = 0_u32
+  class_property openssl_hash = 0_u32
+  class_property beryl_hmac = 0_u32
+
+  def self.while_signing(& : ->) : {openssl_hmac: UInt32, beryl_hmac: UInt32, openssl_hash: UInt32}
+    self.openssl_hmac = self.openssl_hash = self.beryl_hmac = 0_u32
+    yield
+    {openssl_hmac: openssl_hmac, beryl_hmac: beryl_hmac, openssl_hash: openssl_hash}
+  end
+end
+
+class OpenSSL::HMAC
+  def self.digest(algorithm : OpenSSL::Algorithm, key, data) : Bytes
+    CallsToEachLibrary.openssl_hmac += 1
+    previous_def
+  end
+end
+
+class OpenSSL::Digest
+  def initialize(@name : String)
+    CallsToEachLibrary.openssl_hash += 1
+    previous_def
+  end
+end
+
+class Beryl::Crypto::V1::HashBasedMessageAuthenticationCode(D)
+  def self.authenticate(message : Bytes | String, *, key : Bytes | String) : Bytes
+    CallsToEachLibrary.beryl_hmac += 1
+    previous_def
+  end
+end
+
 private alias Signer = Gemma::Storage::S3::SignatureVersion4
 
 private SIGNED_AT = Time.utc(2026, 12, 31, 23, 59, 59)
@@ -59,6 +94,20 @@ private def expect_both_libraries_to_agree(signature : Signer::Signature, secret
   signature.hex_signature.should eq(signature_from_beryl(signature.canonical_request, secret))
 end
 
+private def calls_for_a_signed_header
+  client = Gemma::Storage::S3::Client.new("eu-west-3", "AKIDEXAMPLE", secret_of(40_u16))
+  CallsToEachLibrary.while_signing do
+    client.build_signed_request("PUT", "bucket", "a", HTTP::Headers.new, body_of(64_u32), SIGNED_AT)
+  end
+end
+
+private def calls_for_a_presigned_address
+  signer = Signer.new("AKIDEXAMPLE", secret_of(40_u16), "eu-west-3")
+  CallsToEachLibrary.while_signing do
+    signer.presign("GET", "/a", "bucket.s3.eu-west-3.amazonaws.com", 1.second, SIGNED_AT)
+  end
+end
+
 # Returns whether the compiler accepts Gemma with *list_of_flags*, and every
 # file it reads for it or the reason it refuses.
 private def required_files(list_of_flags : Array(String) = [] of String) : {Bool, String}
@@ -105,6 +154,24 @@ describe Signer do
       end
       cases.should eq(112)
     end
+  end
+
+  # One signature takes five HMACs: one for each of the four parts of the scope
+  # and one for the request.
+  describe "the library that signs" do
+    {% if flag?(:use_openssl) %}
+      it "is OpenSSL for all five HMACs with -Duse_openssl, and the hashes stay with Beryl" do
+        five_from_openssl = {openssl_hmac: 5_u32, beryl_hmac: 0_u32, openssl_hash: 0_u32}
+        calls_for_a_signed_header.should eq(five_from_openssl)
+        calls_for_a_presigned_address.should eq(five_from_openssl)
+      end
+    {% else %}
+      it "is Beryl for all five HMACs by default, and for the hashes" do
+        five_from_beryl = {openssl_hmac: 0_u32, beryl_hmac: 5_u32, openssl_hash: 0_u32}
+        calls_for_a_signed_header.should eq(five_from_beryl)
+        calls_for_a_presigned_address.should eq(five_from_beryl)
+      end
+    {% end %}
   end
 
   describe "the files an app with Gemma requires" do
