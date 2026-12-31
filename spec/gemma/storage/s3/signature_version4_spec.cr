@@ -1,4 +1,5 @@
 require "../../../spec_helper"
+require "digest/sha256"
 
 # Vectors from AWS's aws-sig-v4-test-suite, read from the copy vendored by
 # mhart/aws4 at commit 9d00a5acf4df38ec80f6918fa7f17fc06492e01f
@@ -123,6 +124,52 @@ describe Gemma::Storage::S3::SignatureVersion4 do
     end
   end
 
+  # `SignatureVersion4` has no option for a session token yet. It signs one
+  # that the caller passes as an ordinary header or query field.
+  describe "a time from another time zone" do
+    it "signs get-vanilla for the UTC day, although the local day is already the next" do
+      local_time = TEST_SUITE_TIME.in(Time::Location.fixed(13 * 3600))
+      local_time.day.should eq(31)
+      signature = test_suite_signer.sign("GET", "/", no_query, test_suite_headers, EMPTY_HASH, local_time)
+
+      signature.authorization_header.should eq(test_suite_authorization(
+        "host;x-amz-date", "5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31"))
+    end
+  end
+
+  describe "Amazon's session token examples" do
+    it "signs post-sts-header-before (the token is a signed header)" do
+      # secret-scan-gate:allow (AWS published example token)
+      session_token = "AQoDYXdzEPT//////////wEXAMPLEtc764bNrC9SAPBSM22wDOk4x4HIZ8j4FZTwdQWLWsKWHGBuFqwAeMicRXmxfpSPfIeoIYRqTflfKD8YUuwthAx7mSEI/" \
+                      "qkPpKPi/kMcGdQrmGdeehM4IC1NtBmUpp2wUE8phUZampKsburEDy0KPkyQDYwT7WZ0wq5VSXDvp75YU9HFvlRd8Tx6q6fE8YQcHNVXAkiY9q6d+xo0rKwT38xVqr" \
+                      "7ZD0u0iPPkUL64lIZbqBAz+scqKmlzm8FDrypNC9Yjc8fPOLn9FX9KSYvKTr4rvx3iSIlTJabIQwj2ICCR/oLxBA=="
+      headers = test_suite_headers([{"X-Amz-Security-Token", session_token}])
+      signature = test_suite_signer.sign("POST", "/", no_query, headers, EMPTY_HASH, TEST_SUITE_TIME)
+
+      signature.string_to_sign.lines.last.should eq("c237e1b440d4c63c32ca95b5b99481081cb7b13c7e40434868e71567c1a882f6")
+      signature.authorization_header.should eq(test_suite_authorization(
+        "host;x-amz-date;x-amz-security-token", "85d96828115b5dc0cfc3bd16ad9e210dd772bbebba041836c64533a82be05ead"))
+    end
+
+    # From awslabs/aws-c-auth at commit 24bae874ee6964b56f1ccc9aac6cae220f699907
+    # (tests/aws-signing-test-suite/v4/get-vanilla-with-session-token/query-*.txt).
+    it "signs get-vanilla-with-session-token (the token is a query field)" do
+      query = [
+        {"X-Amz-Algorithm", "AWS4-HMAC-SHA256"},
+        {"X-Amz-Credential", "AKIDEXAMPLE/20150830/us-east-1/service/aws4_request"},
+        {"X-Amz-Date", "20150830T123600Z"},
+        {"X-Amz-SignedHeaders", "host"},
+        {"X-Amz-Expires", "3600"},
+        {"X-Amz-Security-Token", "6e86291e8372ff2a2260956d9b8aae1d763fbf315fa00fa31553b73ebf194267"}, # secret-scan-gate:allow (AWS published example token)
+      ]
+      headers = HTTP::Headers{"Host" => "example.amazonaws.com"}
+      signature = test_suite_signer.sign("GET", "/", query, headers, EMPTY_HASH, TEST_SUITE_TIME)
+
+      signature.string_to_sign.lines.last.should eq("cb30434103085aa9e73780fc60dc9a9df818fd2a7b1de12a9f6f4d791f898761")
+      signature.hex_signature.should eq("7ff2b50b376cb4d151970630573d6291dc128cc5c2a12ffb237f73cc53f67b6c")
+    end
+  end
+
   describe "#sign with the S3 documentation examples" do
     it "signs the GET Object example" do
       headers = HTTP::Headers{
@@ -177,6 +224,25 @@ describe Gemma::Storage::S3::SignatureVersion4 do
         "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request" \
         "&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host" \
         "&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404")
+    end
+
+    context "at the boundary of the lifetimes S3 accepts" do
+      it "signs one second and seven days" do
+        {1.second => "X-Amz-Expires=1&", 604_800.seconds => "X-Amz-Expires=604800&"}.each do |lifetime, field|
+          query_string, _signature = s3_docs_signer.presign("GET", "/test.txt", "examplebucket.s3.amazonaws.com", lifetime, S3_DOCS_TIME)
+          query_string.should contain(field)
+        end
+      end
+    end
+
+    context "just past the boundary of the lifetimes S3 accepts" do
+      it "refuses zero seconds and seven days and a second" do
+        {0.seconds => "00:00:00", 604_801.seconds => "7.00:00:01"}.each do |lifetime, printed|
+          expect_raises(ArgumentError, "presigned URL expiry must be 1 to 604800 seconds, got #{printed}") do
+            s3_docs_signer.presign("GET", "/test.txt", "examplebucket.s3.amazonaws.com", lifetime, S3_DOCS_TIME)
+          end
+        end
+      end
     end
   end
 

@@ -1,4 +1,5 @@
 require "../../../spec_helper"
+require "digest/sha256"
 
 private CLIENT_SPEC_SIGNED_AT = Time.utc(2013, 5, 24)
 
@@ -9,11 +10,12 @@ private def expected_signature(canonical_request : String, secret_key : String, 
   date = signed_at.to_s("%Y%m%d")
   string_to_sign = "AWS4-HMAC-SHA256\n#{signed_at.to_s("%Y%m%dT%H%M%SZ")}\n" \
                    "#{date}/#{region}/s3/aws4_request\n#{Digest::SHA256.hexdigest(canonical_request)}"
-  key = OpenSSL::HMAC.digest(:sha256, "AWS4#{secret_key}", date)
-  key = OpenSSL::HMAC.digest(:sha256, key, region)
-  key = OpenSSL::HMAC.digest(:sha256, key, "s3")
-  key = OpenSSL::HMAC.digest(:sha256, key, "aws4_request")
-  OpenSSL::HMAC.hexdigest(:sha256, key, string_to_sign)
+  hmac = Beryl::Crypto::V1::HMAC(Beryl::Crypto::V1::SHA256)
+  key = hmac.authenticate(date, key: "AWS4#{secret_key}")
+  key = hmac.authenticate(region, key: key)
+  key = hmac.authenticate("s3", key: key)
+  key = hmac.authenticate("aws4_request", key: key)
+  hmac.authenticate(string_to_sign, key: key).hexstring
 end
 
 describe Gemma::Storage::S3::Client do
@@ -55,6 +57,39 @@ describe Gemma::Storage::S3::Client do
 
     it "rejects an endpoint without a scheme" do
       expect_raises(ArgumentError, %(S3 endpoint must be an absolute http(s) URL, got "nyc3.digitaloceanspaces.com")) { Gemma::Storage::S3::Client.new("nyc3", "key", "secret", endpoint_url: "nyc3.digitaloceanspaces.com") }
+    end
+  end
+
+  describe "the body of a signed request" do
+    it "signs the hash of no bytes, with or without a body" do
+      client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret")
+
+      {nil, Bytes.empty}.each do |body|
+        request, signature = client.build_signed_request("PUT", "examplebucket", "a.txt", HTTP::Headers.new, body, CLIENT_SPEC_SIGNED_AT)
+        request.headers["X-Amz-Content-Sha256"].should eq(Digest::SHA256.hexdigest(""))
+        signature.hex_signature.should eq(expected_signature(signature.canonical_request, "secret", "us-east-2", CLIENT_SPEC_SIGNED_AT))
+      end
+    end
+
+    it "signs the hash of the one byte sent" do
+      client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret")
+      request, signature = client.build_signed_request("PUT", "examplebucket", "a.txt", HTTP::Headers.new, "x".to_slice, CLIENT_SPEC_SIGNED_AT)
+
+      request.headers["X-Amz-Content-Sha256"].should eq(Digest::SHA256.hexdigest("x"))
+      signature.canonical_request.should end_with(Digest::SHA256.hexdigest("x"))
+      signature.hex_signature.should eq(expected_signature(signature.canonical_request, "secret", "us-east-2", CLIENT_SPEC_SIGNED_AT))
+    end
+
+    it "sends the hash of the bytes it uploads" do
+      sent_hash = nil
+      WebMock.stub(:put, "https://examplebucket.s3.us-east-2.amazonaws.com/a.txt").to_return do |request|
+        sent_hash = request.headers["X-Amz-Content-Sha256"]
+        HTTP::Client::Response.new(200)
+      end
+
+      Gemma::Storage::S3::Client.new("us-east-2", "key", "secret").put_object("examplebucket", "a.txt", "hello".to_slice)
+
+      sent_hash.should eq(Digest::SHA256.hexdigest("hello"))
     end
   end
 

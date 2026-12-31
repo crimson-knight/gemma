@@ -16,8 +16,8 @@ spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context start
 spec/gemma/storage/file_system_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	3
 spec/gemma/storage/memory_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	1
 spec/gemma/storage/memory_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	1
-spec/gemma/storage/s3_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	6
-spec/gemma/storage/s3_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	6
+spec/gemma/storage/s3_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	5
+spec/gemma/storage/s3_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	5
 spec/gemma/stored_file_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	13
 spec/gemma/stored_file_spec.cr	library/collared-spec	Add a context starting with `just past the boundary`	13
 spec/gemma/temporary_file_reference_spec.cr	library/collared-spec	Add a context starting with `at the boundary`	2
@@ -212,11 +212,8 @@ src/gemma/storage/memory.cr	library/public-method-has-spec	delete_files_with_loc
 src/gemma/storage/s3.cr	library/changed-method-collar	#does_file_exist_at?	1
 src/gemma/storage/s3.cr	library/changed-method-collar	#object_key_for	1
 src/gemma/storage/s3.cr	library/changed-method-collar	#open_file_for_reading	1
-src/gemma/storage/s3.cr	library/changed-method-collar	#set_download_headers	1
 src/gemma/storage/s3.cr	library/changed-method-collar	#url_expiry	1
 src/gemma/storage/s3.cr	library/changed-method-collar	#url_of_file_at	1
-src/gemma/storage/s3.cr	library/changed-method-collar	#write_file	1
-src/gemma/storage/s3/client.cr	library/changed-method-collar	#build_signed_request	1
 src/gemma/storage/s3/client.cr	library/changed-method-collar	#perform	1
 src/gemma/storage/s3/client.cr	library/changed-method-collar	#raise_unless_successful	1
 src/gemma/storage/s3/client.cr	library/changed-method-collar	#request_target	1

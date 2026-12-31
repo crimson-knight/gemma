@@ -1,3 +1,4 @@
+require "beryl/crypto"
 require "http/client"
 require "uri"
 require "./addressing_style"
@@ -79,7 +80,7 @@ module Gemma
             request_headers[header_name] = value
           end
 
-          perform("PUT", bucket, key, request_headers, body, Digest::SHA256.hexdigest(body)) do |response|
+          perform("PUT", bucket, key, request_headers, body, Beryl::Crypto::V1::SHA256.hexdigest(body)) do |response|
             response.headers
           end
         end
@@ -158,6 +159,7 @@ module Gemma
         # Signs a request without sending it. `put_object` and the other
         # operations use it; specs use it to inspect the canonical request.
         # :nodoc:
+        # collar: none, it refuses nothing itself; client_spec signs no body, an empty one and one byte.
         def build_signed_request(
           http_method : String,
           bucket : String,
@@ -166,7 +168,7 @@ module Gemma
           body : Bytes?,
           signed_at : Time = Time.utc,
         ) : {HTTP::Request, SignatureVersion4::Signature}
-          payload_hash = body ? Digest::SHA256.hexdigest(body) : SignatureVersion4::EMPTY_PAYLOAD_HASH
+          payload_hash = body ? Beryl::Crypto::V1::SHA256.hexdigest(body) : SignatureVersion4::EMPTY_PAYLOAD_HASH
           sign_payload(http_method, bucket, key, headers, body, payload_hash, signed_at)
         end
 

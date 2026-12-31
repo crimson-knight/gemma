@@ -21,7 +21,9 @@ This is a fork from [JetRockets](https://github.com/jetrockets/shrine.cr)
    ```
 
 2. Run `minecart install`, review and commit `shard.lock`, then use
-   `minecart install --frozen` in CI. Gemma has zero runtime dependencies.
+   `minecart install --frozen` in CI. Gemma has one runtime dependency:
+   Beryl, pinned to an exact version. In an app with Amber or Grant, use
+   Amber 2.0.0-beta.26.1 and Grant 0.32.6 or later, which pin the same Beryl.
 
 This release requires Crystal 1.22.3 or later in the 1.x series
 (`>= 1.22.3, < 2.0.0`). Earlier releases accepted Crystal 1.21.0 and later
@@ -122,9 +124,26 @@ in cleartext without a separate opt-in.
 
 #### Creating a Client
 
-Gemma talks to S3 itself: it signs requests with AWS Signature Version 4
-(OpenSSL HMAC-SHA256 from the standard library) and uses `HTTP::Client`, so it
-needs no XML library and no extra shard.
+Gemma talks to S3 itself: it signs requests with AWS Signature Version 4 and
+uses `HTTP::Client`, so it needs no XML library. Beryl, a shard written in
+Crystal, signs by default.
+
+Choose the supported OpenSSL fallback if your app has to sign with OpenSSL.
+It switches the HMAC of the signature. SHA-256 keeps using Beryl.
+For an app with entry point `src/my_app.cr`, use this build command.
+
+```sh
+crystal-alpha build src/my_app.cr -Duse_openssl
+```
+
+Amber reads the same flag, so it also switches Amber's HTTPS listener and SMTP.
+Together with `-Dwithout_openssl` the build stops. crystal-alpha then says to
+drop `-Duse_openssl`. Stock Crystal stops with the standard library's message,
+"The `without_openssl` flag is preventing you to use the LibSSL module", and
+does so for `-Dwithout_openssl` alone as well.
+With crystal-alpha, the default build of an app that requires only Gemma names
+no part of OpenSSL. On stock Crystal, the standard library's `HTTP::Client` and
+`IO::Digest` still require it.
 
 ```crystal
 client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret")

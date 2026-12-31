@@ -14,6 +14,13 @@ license: MIT
 
 repository: https://github.com/crimson-knight/gemma
 
+dependencies:
+  # Signs S3 requests. Pinned by version, as in Amber and Grant, so that an app
+  # with all three resolves one Beryl. The lock verifies its content by hash.
+  beryl:
+    github: amberframework/beryl
+    version: "0.2.14" # af2e750604e45348df12811db25b1655908d11b4
+
 development_dependencies:
   webmock:
     github: manastech/webmock.cr
