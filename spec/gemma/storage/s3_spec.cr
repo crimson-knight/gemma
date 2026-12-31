@@ -1,4 +1,5 @@
 require "../../spec_helper"
+require "digest/sha256"
 
 private S3_SPEC_HOST = "https://test.s3.us-east-2.amazonaws.com"
 
@@ -14,6 +15,24 @@ end
 
 private def s3_metadata : Gemma::FileMetadata
   Gemma::FileMetadata.new(original_filename: "résumé photo.jpg", mime_type: "image/jpeg", size_in_bytes: 50_u64)
+end
+
+private def expect_upload_of(file_contents : IO, contents : String) : Nil
+  sent_request = nil
+  sent_body = nil
+  WebMock.stub(:put, "#{S3_SPEC_HOST}/small.txt").to_return do |request|
+    sent_request = request
+    sent_body = WebMock.body(request).to_s
+    HTTP::Client::Response.new(200)
+  end
+
+  s3_storage.write_file(file_contents, "small.txt")
+
+  request = sent_request
+  raise "the PUT never reached the stub" unless request
+  sent_body.should eq(contents)
+  request.headers["Content-Length"].should eq(contents.bytesize.to_s)
+  request.headers["X-Amz-Content-Sha256"].should eq(Digest::SHA256.hexdigest(contents))
 end
 
 describe Gemma::Storage::S3 do
@@ -101,19 +120,31 @@ describe Gemma::Storage::S3 do
       end
     end
 
-    it "sends nothing when reading the upload fails" do
-      put_count = 0
-      WebMock.stub(:put, "#{S3_SPEC_HOST}/partial.bin").to_return do |_request|
-        put_count += 1
-        HTTP::Client::Response.new(200)
-      end
-      too_large = Gemma::SizeLimitedIO.new(IO::Memory.new("x" * 100), 10_i64)
+    it "sends an empty file and signs the hash of no bytes" do
+      expect_upload_of(IO::Memory.new, "")
+    end
 
-      expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 10-byte limit") do
-        s3_storage.write_file(too_large, "partial.bin")
+    context "at the boundary of the upload's size limit" do
+      it "sends every byte and signs their hash" do
+        expect_upload_of(Gemma::SizeLimitedIO.new(IO::Memory.new("x" * 10), 10_i64), "x" * 10)
       end
+    end
 
-      put_count.should eq(0)
+    context "just past the boundary of the upload's size limit" do
+      it "sends nothing" do
+        put_count = 0
+        WebMock.stub(:put, "#{S3_SPEC_HOST}/partial.bin").to_return do |_request|
+          put_count += 1
+          HTTP::Client::Response.new(200)
+        end
+        too_large = Gemma::SizeLimitedIO.new(IO::Memory.new("x" * 11), 10_i64)
+
+        expect_raises(Gemma::FileExceedsMaximumSizeError, "the file is larger than the 10-byte limit") do
+          s3_storage.write_file(too_large, "partial.bin")
+        end
+
+        put_count.should eq(0)
+      end
     end
 
     it "sends an SVG as an attachment, so a browser never runs its script inline" do

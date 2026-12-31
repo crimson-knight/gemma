@@ -122,9 +122,22 @@ in cleartext without a separate opt-in.
 
 #### Creating a Client
 
-Gemma talks to S3 itself: it signs requests with AWS Signature Version 4
-(OpenSSL HMAC-SHA256 from the standard library) and uses `HTTP::Client`, so it
-needs no XML library and no extra shard.
+Gemma talks to S3 itself: it signs requests with AWS Signature Version 4 and
+uses `HTTP::Client`, so it needs no XML library. Beryl, a shard written in
+Crystal, signs by default.
+
+Choose the supported OpenSSL fallback if your app has to sign with OpenSSL.
+It switches the HMAC of the signature. SHA-256 keeps using Beryl.
+For an app with entry point `src/my_app.cr`, use this build command.
+
+```sh
+crystal-alpha build src/my_app.cr -Duse_openssl
+```
+
+Amber reads the same flag, so it also switches Amber's HTTPS listener and SMTP.
+With crystal-alpha, the default build of an app that requires only Gemma names
+no part of OpenSSL. On stock Crystal, the standard library's `HTTP::Client` and
+`IO::Digest` still require it.
 
 ```crystal
 client = Gemma::Storage::S3::Client.new("us-east-2", "key", "secret")

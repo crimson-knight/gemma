@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.2 (unreleased)
+
+- Beryl signs S3 requests by default, in place of OpenSSL. The signatures stay
+  the same, byte for byte. With crystal-alpha, an app that requires only Gemma
+  no longer brings in OpenSSL. On stock Crystal the standard library's
+  `HTTP::Client` and `IO::Digest` still require it (#25).
+- The supported `-Duse_openssl` build option signs with OpenSSL's HMAC. It is
+  the flag Amber uses for HTTPS and SMTP.
+- Beryl 0.2.14 is Gemma's first runtime dependency. Run your shard installer
+  after the update to add it to your lock file.
+- Gemma no longer requires `openssl/hmac` or `digest/sha256` for your app. If
+  your own code uses `OpenSSL::HMAC` or `Digest::SHA256`, require the file there.
+
 ## 0.8.1
 
 - When a save fails at its last step, the commit, Gemma keeps the uploaded file.

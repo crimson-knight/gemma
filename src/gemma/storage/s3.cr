@@ -1,5 +1,6 @@
+require "beryl/crypto"
 require "digest/io_digest"
-require "digest/sha256"
+
 require "./base"
 require "../content_disposition"
 require "./s3/*"
@@ -72,7 +73,7 @@ module Gemma
         headers["x-amz-acl"] = "public-read" if are_files_public?
         spool = File.tempfile("gemma-s3-upload")
         begin
-          digest = Digest::SHA256.new
+          digest = Beryl::Crypto::V1::SHA256.new
           hashing_writer = IO::Digest.new(spool, digest, mode: IO::Digest::DigestMode::Write)
           size = IO.copy(file_contents, hashing_writer).to_u64
           spool.flush

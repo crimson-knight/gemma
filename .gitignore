@@ -9,6 +9,6 @@
 /.claude/
 *.dwarf
 
-# shard.lock is committed. Gemma has no runtime dependencies, so the lock
-# only pins the development shards; apps that require Gemma never read it.
+# shard.lock is committed. It pins Beryl, Gemma's one runtime dependency, and
+# the development shards; apps that require Gemma keep a lock of their own.
 # CI installs with `--frozen` so every run uses the same verified sources.
